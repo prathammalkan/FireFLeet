@@ -39,10 +39,20 @@ export async function GET(request: Request) {
   }
 
   const requestUrl = new URL(request.url);
+  const oauthError = requestUrl.searchParams.get('error');
   const code = requestUrl.searchParams.get('code');
   // SEC: sanitize redirect target — blocks open redirects via ?next=//evil.com
   const next = safeNextPath(requestUrl.searchParams.get('next'), '/');
   const origin = requestUrl.origin;
+
+  if (oauthError) {
+    const safeErr = oauthError === 'access_denied' ? 'access_denied' : 'oauth_error';
+    return noStoreRedirect(new URL(`/auth?error=${safeErr}`, origin));
+  }
+
+  if (!code) {
+    return noStoreRedirect(new URL('/auth?error=missing_code', origin));
+  }
 
   if (isValidAuthCode(code)) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -73,18 +83,22 @@ export async function GET(request: Request) {
       }
     );
 
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) {
-      const forwardedHost = request.headers.get('x-forwarded-host');
-      const isLocalEnv = process.env.NODE_ENV === 'development';
-      if (isLocalEnv) {
-        return noStoreRedirect(new URL(next, origin));
-      } else if (forwardedHost && isTrustedHost(forwardedHost)) {
-        // Only build URLs from hosts we explicitly trust (never raw headers)
-        return noStoreRedirect(`https://${forwardedHost}${next}`);
-      } else {
-        return noStoreRedirect(new URL(next, origin));
+    try {
+      const { error } = await supabase.auth.exchangeCodeForSession(code);
+      if (!error) {
+        const forwardedHost = request.headers.get('x-forwarded-host');
+        const isLocalEnv = process.env.NODE_ENV === 'development';
+        if (isLocalEnv) {
+          return noStoreRedirect(new URL(next, origin));
+        } else if (forwardedHost && isTrustedHost(forwardedHost)) {
+          // Only build URLs from hosts we explicitly trust (never raw headers)
+          return noStoreRedirect(`https://${forwardedHost}${next}`);
+        } else {
+          return noStoreRedirect(new URL(next, origin));
+        }
       }
+    } catch {
+      return noStoreRedirect(new URL('/auth?error=service_unreachable', origin));
     }
   }
 

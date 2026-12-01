@@ -18,7 +18,7 @@ export function useRequireAuth() {
 
   useEffect(() => {
     if (loading) return;
-    if (!user) router.replace('/auth');
+    if (!user) router.replace('/auth?reauth=1');
   }, [user, loading, router]);
 
   return { user, loading };

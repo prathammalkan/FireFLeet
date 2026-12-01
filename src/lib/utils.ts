@@ -205,6 +205,50 @@ export function calculateDailyBudget(remaining: number, daysLeft: number): numbe
   return Math.round((remaining / daysLeft) * 100) / 100;
 }
 
+export interface DailyPaceMetrics {
+  dailyAllowance: number;
+  todaySpent: number;
+  todayRemaining: number;
+  effectiveDays: number;
+}
+
+/**
+ * Buckwheat-style daily pace calculation in integer cents:
+ * Splits remaining budget at the start of today evenly across remaining days
+ * (treating the final day as 1 day), then tracks today's live headroom.
+ */
+export function calculateDailyPace(
+  budget: Budget,
+  transactions: Transaction[],
+  today: Date = new Date()
+): DailyPaceMetrics {
+  const todayKey = localDateKey(today);
+  let todayCents = 0;
+  let priorCents = 0;
+
+  for (const t of transactions) {
+    const cents = Math.round((isFinite(t.amount) ? t.amount : 0) * 100);
+    if (localDateKey(t.created_at) === todayKey) {
+      todayCents += cents;
+    } else {
+      priorCents += cents;
+    }
+  }
+
+  const budgetCents = Math.round((isFinite(budget.amount) ? budget.amount : 0) * 100);
+  const remainingStartCents = Math.max(0, budgetCents - priorCents);
+  const effectiveDays = Math.max(1, getDaysLeft(budget.endDate));
+  const dailyAllowance = calculateDailyBudget(remainingStartCents / 100, effectiveDays);
+  const dailyAllowanceCents = Math.round(dailyAllowance * 100);
+
+  return {
+    dailyAllowance,
+    todaySpent: todayCents / 100,
+    todayRemaining: (dailyAllowanceCents - todayCents) / 100,
+    effectiveDays,
+  };
+}
+
 export function getBudgetStatus(percentage: number): 'safe' | 'warning' | 'danger' {
   if (percentage < 70) return 'safe';
   if (percentage < 90) return 'warning';
