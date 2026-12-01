@@ -1,7 +1,6 @@
 'use client';
 
-import { memo, useState, useEffect } from 'react';
-import { motion, useSpring, useTransform } from 'motion/react';
+import { memo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { NumberCounter } from '@/components/animations/NumberCounter';
 import { AddToBudgetSheet } from '@/components/budget/AddToBudgetSheet';
@@ -11,11 +10,10 @@ import {
   getRemainingAmount,
   getSpentPercentage,
   getBudgetColor,
-  calculateDailyBudget,
+  calculateDailyPace,
   getDaysLeft,
   formatCurrency,
   getCurrencySymbol,
-  localDateKey,
 } from '@/lib/utils';
 
 export const BudgetDisplay = memo(function BudgetDisplay({
@@ -33,22 +31,30 @@ export const BudgetDisplay = memo(function BudgetDisplay({
   const remaining = getRemainingAmount(budget, transactions);
   const percentage = getSpentPercentage(budget, transactions);
   const daysLeft = getDaysLeft(budget.endDate);
-  const dailyBudget = calculateDailyBudget(remaining, daysLeft);
+  const { dailyAllowance, todaySpent, todayRemaining } = calculateDailyPace(budget, transactions);
   const color = getBudgetColor(percentage);
   const symbol = getCurrencySymbol(budget.currency);
   const isLow = percentage >= 75;
   const hasFractionalRemaining = budget.currency !== 'JPY' && Math.abs(remaining % 1) > 0.001;
-
-  const todayKey = localDateKey(new Date());
-  const todaySpent = getSpentAmount(
-    transactions.filter((t) => localDateKey(t.created_at) === todayKey)
-  );
+  const isOverToday = todayRemaining < 0;
 
   return (
     <div className="px-5 pt-5 pb-3">
       {/* Remaining hero */}
       <div className="text-center mb-4">
-        <p className="text-[#9ca3af] text-[11px] font-bold uppercase tracking-widest mb-1">Remaining</p>
+        <div className="flex items-center justify-center gap-2 mb-1">
+          <p className="text-[#9ca3af] text-[11px] font-bold uppercase tracking-widest">Remaining</p>
+          <button
+            type="button"
+            onClick={() => (onTopUp ? onTopUp() : setShowTopUp(true))}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#22c55e]/12 border border-[#22c55e]/25 text-[#22c55e] text-[10px] font-bold active:opacity-75 transition-opacity"
+            aria-label="Top-up budget"
+          >
+            <Plus className="w-3 h-3" />
+            Top-up
+          </button>
+        </div>
+
         <div className="flex items-baseline justify-center gap-1">
           <span className="text-2xl font-bold text-[#9ca3af]">{symbol}</span>
           <NumberCounter
@@ -57,6 +63,7 @@ export const BudgetDisplay = memo(function BudgetDisplay({
             decimals={hasFractionalRemaining ? 2 : 0}
           />
         </div>
+
         <p className="text-sm mt-1 font-semibold" style={{ color }}>
           {formatCurrency(spent, budget.currency)} spent
           {isLow && (
@@ -65,16 +72,34 @@ export const BudgetDisplay = memo(function BudgetDisplay({
             </span>
           )}
         </p>
+
+        {/* Daily safe-to-spend pace pill */}
+        <div className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#13131a] border border-[#1f1f2e] text-xs font-semibold">
+          <span className="text-[#9ca3af]">Safe today:</span>
+          <span className={isOverToday ? 'text-[#ef4444] font-bold' : 'text-[#22c55e] font-bold'}>
+            {isOverToday
+              ? `Over by ${formatCurrency(Math.abs(todayRemaining), budget.currency)}`
+              : formatCurrency(todayRemaining, budget.currency)}
+          </span>
+        </div>
       </div>
 
-      {/* Progress bar */}
-      <BudgetProgressBar percentage={percentage} color={color} />
+      {/* Progress bar — CSS GPU-composited transition, zero JS spring loop */}
+      <div className="w-full h-2.5 bg-[#1a1a24] rounded-full overflow-hidden">
+        <div
+          className="h-full rounded-full transition-[width] duration-300 ease-out"
+          style={{
+            width: `${Math.min(100, percentage)}%`,
+            background: `linear-gradient(90deg, ${color}80, ${color})`,
+          }}
+        />
+      </div>
 
       {/* Stats row */}
       <div className="flex justify-between mt-3 bg-[#13131a] rounded-2xl border border-[#1f1f2e] px-2 py-3">
         <StatCard
-          label="Daily left"
-          value={formatCurrency(dailyBudget, budget.currency)}
+          label="Daily budget"
+          value={formatCurrency(dailyAllowance, budget.currency)}
           sub="per day"
         />
         <div className="w-px bg-[#1f1f2e]" />
@@ -89,20 +114,9 @@ export const BudgetDisplay = memo(function BudgetDisplay({
           label="Today"
           value={formatCurrency(todaySpent, budget.currency)}
           sub="spent"
+          warn={isOverToday}
         />
       </div>
-
-      {/* Top-up button — shown when budget is getting low (>75%) */}
-      {isLow && (
-        <button
-          type="button"
-          onClick={() => (onTopUp ? onTopUp() : setShowTopUp(true))}
-          className="mt-3 w-full h-10 rounded-xl border border-[#22c55e]/30 bg-[#22c55e]/8 text-[#22c55e] text-sm font-bold flex items-center justify-center gap-1.5 active:bg-[#22c55e]/15 transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          Add to Budget
-        </button>
-      )}
 
       {!onTopUp && (
         <AddToBudgetSheet isOpen={showTopUp} onClose={() => setShowTopUp(false)} />
@@ -121,28 +135,6 @@ function StatCard({
         {value}
       </p>
       <p className="text-[10px] text-[#4b5563] mt-0.5">{sub}</p>
-    </div>
-  );
-}
-
-function BudgetProgressBar({ percentage, color }: { percentage: number; color: string }) {
-  const springWidth = useSpring(0, { stiffness: 60, damping: 20 });
-  const width = useTransform(springWidth, (v) => `${Math.min(100, v)}%`);
-
-  useEffect(() => {
-    const t = setTimeout(() => springWidth.set(percentage), 150);
-    return () => clearTimeout(t);
-  }, [percentage, springWidth]);
-
-  return (
-    <div className="w-full h-2.5 bg-[#1a1a24] rounded-full overflow-hidden">
-      <motion.div
-        className="h-full rounded-full"
-        style={{
-          width,
-          background: `linear-gradient(90deg, ${color}80, ${color})`,
-        }}
-      />
     </div>
   );
 }

@@ -36,7 +36,7 @@ export default function SettingsPage() {
   // Layer 2 auth guard (proxy is Layer 1, RLS is Layer 3)
   useEffect(() => {
     if (authLoading) return;
-    if (!user) router.replace('/auth');
+    if (!user) router.replace('/auth?reauth=1');
   }, [user, authLoading, router]);
 
   async function handleSignOut() {

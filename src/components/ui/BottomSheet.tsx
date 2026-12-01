@@ -102,7 +102,7 @@ export function BottomSheet({
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
-            transition={{ type: 'spring', stiffness: 600, damping: 45, mass: 0.6 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
             {/* Drag handle visual (non-interactive) */}
             <div className="flex items-center justify-center pt-3 pb-1 shrink-0">

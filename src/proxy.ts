@@ -22,9 +22,13 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const hasSessionCookie = request.cookies.getAll().some((c) => AUTH_COOKIE.test(c.name));
 
-  // If already logged in and visiting /auth, bounce straight to home
+  // If already logged in and visiting /auth, bounce straight to home —
+  // unless an explicit error or reauth query parameter is present (prevents redirect loops on stale cookies).
   if (pathname === '/auth') {
-    if (hasSessionCookie) {
+    const hasAuthFlag =
+      request.nextUrl.searchParams.has('error') ||
+      request.nextUrl.searchParams.has('reauth');
+    if (hasSessionCookie && !hasAuthFlag) {
       const url = request.nextUrl.clone();
       url.pathname = '/';
       url.search = '';

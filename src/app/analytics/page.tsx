@@ -55,7 +55,28 @@ export default function AnalyticsPage() {
     const topCat = catData[0];
     const avgExpense = transactions.length ? spent / transactions.length : 0;
 
-    return { spent, remaining, spentPct, catData, dailyData, biggestExpense, topCat, avgExpense };
+    // On-device pace & end-of-period projection
+    let projectedRemaining = remaining;
+    if (budget) {
+      const startMs = new Date(`${budget.startDate}T00:00:00`).getTime();
+      const todayMs = new Date().setHours(0, 0, 0, 0);
+      const elapsedDays = Math.max(1, Math.floor((todayMs - startMs) / (1000 * 60 * 60 * 24)) + 1);
+      const dailyBurn = spent / elapsedDays;
+      const daysLeft = getDaysLeft(budget.endDate);
+      projectedRemaining = Math.round((remaining - dailyBurn * daysLeft) * 100) / 100;
+    }
+
+    return {
+      spent,
+      remaining,
+      spentPct,
+      catData,
+      dailyData,
+      biggestExpense,
+      topCat,
+      avgExpense,
+      projectedRemaining,
+    };
   }, [transactions, budget]);
 
   if (authLoading || !user) {
@@ -75,7 +96,17 @@ export default function AnalyticsPage() {
     );
   }
 
-  const { spent, remaining, spentPct, catData, dailyData, biggestExpense, topCat, avgExpense } = analytics;
+  const {
+    spent,
+    remaining,
+    spentPct,
+    catData,
+    dailyData,
+    biggestExpense,
+    topCat,
+    avgExpense,
+    projectedRemaining,
+  } = analytics;
   const hasData = spent > 0;
 
   if (!budget) {
@@ -153,7 +184,7 @@ export default function AnalyticsPage() {
                   contentStyle={{ background: '#13131a', border: '1px solid #1f1f2e', borderRadius: 10, color: '#fff', fontSize: 12 }}
                   formatter={(v) => [formatCurrency(Number(v ?? 0), budget.currency), 'Spent']}
                 />
-                <Bar dataKey="total" radius={[5, 5, 0, 0]}>
+                <Bar dataKey="total" radius={[5, 5, 0, 0]} isAnimationActive={false}>
                   {dailyData.map((entry, i) => (
                     <Cell key={i} fill={entry.isToday ? '#f97316' : entry.total > 0 ? '#2a2a3a' : '#1a1a24'} />
                   ))}
@@ -180,6 +211,7 @@ export default function AnalyticsPage() {
                       dataKey="value"
                       strokeWidth={0}
                       paddingAngle={2}
+                      isAnimationActive={false}
                     >
                       {catData.map((entry, i) => (
                         <Cell key={i} fill={entry.color} />
@@ -232,6 +264,16 @@ export default function AnalyticsPage() {
                 sub={`${transactions.length} total transactions`}
               />
             )}
+            <InsightCard
+              emoji={projectedRemaining >= 0 ? '🎯' : '⚠️'}
+              label="Projected end balance"
+              value={
+                projectedRemaining >= 0
+                  ? `${formatCurrency(projectedRemaining, budget.currency)} left`
+                  : `-${formatCurrency(Math.abs(projectedRemaining), budget.currency)} over`
+              }
+              sub="Based on your current daily pace"
+            />
           </div>
         )}
 

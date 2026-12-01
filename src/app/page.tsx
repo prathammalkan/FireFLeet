@@ -1,10 +1,12 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef, Suspense } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Flame, TrendingUp, Wallet } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import { Plus, Flame } from 'lucide-react';
 import { BudgetDisplay } from '@/components/budget/BudgetDisplay';
 import { TransactionItem } from '@/components/budget/TransactionItem';
+import { AddExpenseSheet } from '@/components/budget/AddExpenseSheet';
+import { AddToBudgetSheet } from '@/components/budget/AddToBudgetSheet';
 import { Navigation } from '@/components/ui/Navigation';
 import { OfflineBanner } from '@/components/pwa/OfflineBanner';
 import { UndoToast } from '@/components/ui/UndoToast';
@@ -15,16 +17,8 @@ import { useBudget } from '@/hooks/useBudget';
 import { useAuth } from '@/hooks/useAuth';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-
 import dynamic from 'next/dynamic';
-const AddExpenseSheet = dynamic(
-  () => import('@/components/budget/AddExpenseSheet').then((m) => ({ default: m.AddExpenseSheet })),
-  { ssr: false }
-);
-const AddToBudgetSheet = dynamic(
-  () => import('@/components/budget/AddToBudgetSheet').then((m) => ({ default: m.AddToBudgetSheet })),
-  { ssr: false }
-);
+
 const InstallPrompt = dynamic(
   () => import('@/components/pwa/InstallPrompt').then((m) => ({ default: m.InstallPrompt })),
   { ssr: false }
@@ -52,9 +46,7 @@ function SearchParamsHandler({ onAddAction }: { onAddAction: () => void }) {
 function HomeContent() {
   const [showAdd, setShowAdd] = useState(false);
   const [showTopUp, setShowTopUp] = useState(false);
-  const [fabOpen, setFabOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; timer: ReturnType<typeof setTimeout> } | null>(null);
-  const fabRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
   const { user, loading: authLoading } = useAuth();
@@ -82,34 +74,36 @@ function HomeContent() {
     })();
   }, []);
 
-  // Auth redirect
+  // Auth redirect (uses ?reauth=1 so proxy never bounces on stale cookies)
   useEffect(() => {
     if (authLoading) return;
     if (!user) {
       const onboarded = localStorage.getItem('ff-onboarded');
-      router.replace(onboarded ? '/auth' : '/onboarding');
+      router.replace(onboarded ? '/auth?reauth=1' : '/onboarding');
     }
   }, [user, authLoading, router]);
 
-  // Close FAB on outside tap
-  useEffect(() => {
-    if (!fabOpen) return;
-    function handleClick(e: MouseEvent) {
-      if (fabRef.current && !fabRef.current.contains(e.target as Node)) setFabOpen(false);
-    }
-    document.addEventListener('pointerdown', handleClick);
-    return () => document.removeEventListener('pointerdown', handleClick);
-  }, [fabOpen]);
-
-  const openAdd = useCallback(() => { setFabOpen(false); setShowAdd(true); }, []);
+  const openAdd = useCallback(() => {
+    navigator?.vibrate?.(8);
+    setShowAdd(true);
+  }, []);
   const closeAdd = useCallback(() => setShowAdd(false), []);
-  const openTopUp = useCallback(() => { setFabOpen(false); setShowTopUp(true); }, []);
+  const openTopUp = useCallback(() => setShowTopUp(true), []);
   const closeTopUp = useCallback(() => setShowTopUp(false), []);
+
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    };
+  }, []);
 
   const handleDelete = useCallback((id: string) => {
     navigator?.vibrate?.(10);
     deleteTransaction(id);
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     const timer = setTimeout(() => { setPendingDelete(null); }, 5000);
+    undoTimerRef.current = timer;
     setPendingDelete({ id, timer });
   }, [deleteTransaction]);
 
@@ -200,7 +194,7 @@ function HomeContent() {
         </div>
 
         {transactions.length === 0 ? (
-          <EmptyState onAdd={openAdd} />
+          <EmptyState onAdd={budget ? openAdd : () => router.push('/setup')} hasBudget={Boolean(budget)} />
         ) : (
           <div className="flex flex-col gap-2">
             {recentGroups.map((group) => (
@@ -244,79 +238,26 @@ function HomeContent() {
           style={{ bottom: 'calc(80px + env(safe-area-inset-bottom, 0px))' }}
         >
           <span>{deleteError}</span>
-          <button onClick={clearDeleteError} className="font-bold text-white shrink-0">Dismiss</button>
+          <button type="button" onClick={clearDeleteError} className="font-bold text-white shrink-0">Dismiss</button>
         </div>
       )}
 
-      {/* Expandable FAB */}
-      <div
-        ref={fabRef}
-        className="fixed right-5 z-30 flex flex-col-reverse items-end gap-3"
-        style={{ bottom: `calc(${navBottomPx} + 20px)` }}
-        role="group"
-        aria-label="Quick actions"
-      >
-        <AnimatePresence>
-          {fabOpen && (
-            <>
-              <motion.div
-                key="topup"
-                initial={{ opacity: 0, y: 10, scale: 0.85 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 10, scale: 0.85 }}
-                transition={{ duration: 0.13, delay: 0.04 }}
-                className="flex items-center gap-2"
-              >
-                <span className="bg-[#13131a] border border-[#1f1f2e] text-white text-xs font-semibold px-3 py-1.5 rounded-xl shadow-lg">
-                  Top-up Budget
-                </span>
-                <button
-                  onClick={openTopUp}
-                  className="w-12 h-12 rounded-full bg-[#22c55e] flex items-center justify-center shadow-lg shadow-green-500/25 active:scale-90 transition-transform gpu"
-                  aria-label="Add to budget"
-                >
-                  <Wallet className="w-5 h-5 text-white" />
-                </button>
-              </motion.div>
-
-              <motion.div
-                key="expense"
-                initial={{ opacity: 0, y: 10, scale: 0.85 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 10, scale: 0.85 }}
-                transition={{ duration: 0.13 }}
-                className="flex items-center gap-2"
-              >
-                <span className="bg-[#13131a] border border-[#1f1f2e] text-white text-xs font-semibold px-3 py-1.5 rounded-xl shadow-lg">
-                  Add Expense
-                </span>
-                <button
-                  onClick={openAdd}
-                  className="w-12 h-12 rounded-full bg-[#f97316] flex items-center justify-center shadow-lg shadow-orange-500/25 active:scale-90 transition-transform gpu"
-                  aria-label="Add expense"
-                >
-                  <TrendingUp className="w-5 h-5 text-white" />
-                </button>
-              </motion.div>
-            </>
-          )}
-        </AnimatePresence>
-
-        <button
-          onClick={() => setFabOpen((v) => !v)}
-          className="w-16 h-16 rounded-full bg-gradient-to-br from-[#f97316] to-[#ea580c] flex items-center justify-center shadow-xl shadow-orange-500/30 active:scale-90 transition-transform duration-100 gpu relative"
-          aria-label={fabOpen ? 'Close actions' : 'Open actions'}
-          aria-expanded={fabOpen}
+      {/* 1-Tap Instant Add Expense FAB */}
+      {budget && (
+        <div
+          className="fixed right-5 z-30"
+          style={{ bottom: `calc(${navBottomPx} + 20px)` }}
         >
-          {!fabOpen && <span className="animate-pulse-ring" />}
-          <motion.div
-            animate={{ rotate: fabOpen ? 45 : 0 }}
-            transition={{ duration: 0.13 }}
+          <button
+            type="button"
+            onClick={openAdd}
+            className="w-16 h-16 rounded-full bg-gradient-to-br from-[#f97316] to-[#ea580c] flex items-center justify-center shadow-xl shadow-orange-500/30 active:scale-90 transition-transform duration-100"
+            aria-label="Add expense"
           >
-            <Plus className="w-7 h-7 text-white relative z-10" strokeWidth={2.5} />
-          </motion.div>
-        </button>
-      </div>
+            <Plus className="w-7 h-7 text-white" strokeWidth={2.5} />
+          </button>
+        </div>
+      )}
 
       <AddExpenseSheet isOpen={showAdd} onClose={closeAdd} />
       <AddToBudgetSheet isOpen={showTopUp} onClose={closeTopUp} />
@@ -345,6 +286,7 @@ function NoBudgetCard({ onSetup }: { onSetup: () => void }) {
       <h2 className="text-xl font-bold text-white mb-1">No budget yet</h2>
       <p className="text-[#9ca3af] text-sm mb-5">Set your spending limit to start tracking.</p>
       <button
+        type="button"
         onClick={onSetup}
         className="px-6 py-3 rounded-2xl bg-gradient-to-r from-[#f97316] to-[#ea580c] text-white font-bold active:opacity-80 transition-opacity"
       >
@@ -354,17 +296,20 @@ function NoBudgetCard({ onSetup }: { onSetup: () => void }) {
   );
 }
 
-function EmptyState({ onAdd }: { onAdd: () => void }) {
+function EmptyState({ onAdd, hasBudget }: { onAdd: () => void; hasBudget: boolean }) {
   return (
     <div className="text-center py-12 animate-fade-slide-up">
       <div className="text-5xl mb-4 inline-block">💸</div>
       <p className="text-white font-semibold text-lg">Nothing logged yet</p>
-      <p className="text-[#9ca3af] text-sm mt-1 mb-6">Tap + to record your first expense</p>
+      <p className="text-[#9ca3af] text-sm mt-1 mb-6">
+        {hasBudget ? 'Tap + to record your first expense' : 'Create a budget first to track expenses'}
+      </p>
       <button
+        type="button"
         onClick={onAdd}
         className="px-6 py-3 rounded-2xl border border-[#f97316]/40 text-[#f97316] font-semibold text-sm active:opacity-70 transition-opacity"
       >
-        Add First Expense
+        {hasBudget ? 'Add First Expense' : 'Set Budget'}
       </button>
     </div>
   );

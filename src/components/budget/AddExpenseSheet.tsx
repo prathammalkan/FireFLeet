@@ -83,7 +83,7 @@ export const AddExpenseSheet = memo(function AddExpenseSheet({
         comment: comment.trim() || null,
       });
       setShowSuccess(true);
-      closeTimerRef.current = setTimeout(handleClose, 750);
+      closeTimerRef.current = setTimeout(handleClose, 350);
     } catch (err: unknown) {
       if (err instanceof RateLimitError) {
         setError(err.message);

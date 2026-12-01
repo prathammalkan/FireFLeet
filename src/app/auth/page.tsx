@@ -1,10 +1,33 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'motion/react';
 import { Mail, Flame, ArrowRight } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { RateLimitError } from '@/lib/rateLimit';
+
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  access_denied: 'Google sign-in was cancelled. Try again whenever you are ready.',
+  configuration: 'Authentication service is not configured. Check Supabase environment keys.',
+  service_unreachable: 'Could not reach the authentication server. Check your connection or Supabase project status.',
+  missing_code: 'Sign-in callback was incomplete. Please try signing in again.',
+  oauth_error: 'Google sign-in returned an error. Verify Google OAuth & Supabase redirect settings.',
+  auth_failed: 'Sign-in could not be completed. Please try again.',
+};
+
+function AuthErrorBanner({ onError }: { onError: (msg: string) => void }) {
+  const searchParams = useSearchParams();
+  const errorCode = searchParams?.get('error');
+
+  useEffect(() => {
+    if (errorCode && OAUTH_ERROR_MESSAGES[errorCode]) {
+      onError(OAUTH_ERROR_MESSAGES[errorCode]);
+    }
+  }, [errorCode, onError]);
+
+  return null;
+}
 
 export default function AuthPage() {
   const [email, setEmail] = useState('');
@@ -20,6 +43,15 @@ export default function AuthPage() {
     return () => clearTimeout(timer);
   }, [cooldownSec]);
 
+  // Reset stuck spinner when mobile browser restores /auth from bfcache on Back
+  useEffect(() => {
+    function onPageShow(e: PageTransitionEvent) {
+      if (e.persisted) setLoading(false);
+    }
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
+
   async function handleMagicLink(e: React.FormEvent) {
     e.preventDefault();
     if (!email || loading) return;
@@ -33,7 +65,7 @@ export default function AuthPage() {
       if (err instanceof RateLimitError) {
         setCooldownSec(Math.ceil(err.retryAfterMs / 1000));
         setError(err.message);
-      } else if (err instanceof Error && err.message.includes('valid email')) {
+      } else if (err instanceof Error && (err.message.includes('valid email') || err.message.includes('not configured'))) {
         setError(err.message);
       } else {
         setError('Failed to send link. Check your email and try again.');
@@ -49,14 +81,21 @@ export default function AuthPage() {
     setError('');
     try {
       await signInWithGoogle();
-    } catch {
-      setError('Google sign-in failed. Try again.');
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error && err.message.includes('not configured')
+          ? err.message
+          : 'Google sign-in failed. Verify your connection and try again.'
+      );
       setLoading(false);
     }
   }
 
   return (
-    <div className="page-root flex flex-col items-center justify-center px-5 overflow-hidden">
+    <div className="page-root-full flex flex-col items-center justify-center px-5 overflow-hidden">
+      <Suspense fallback={null}>
+        <AuthErrorBanner onError={setError} />
+      </Suspense>
       {/* Subtle bg glow — pointer-events-none so it doesn't block touches */}
       <div
         className="absolute top-1/4 left-1/2 -translate-x-1/2 w-72 h-72 rounded-full pointer-events-none"

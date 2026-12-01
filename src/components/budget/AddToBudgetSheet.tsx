@@ -87,7 +87,7 @@ export const AddToBudgetSheet = memo(function AddToBudgetSheet({
     try {
       await updateBudgetAmount(newTotal);
       setShowSuccess(true);
-      closeTimerRef.current = setTimeout(handleClose, 750);
+      closeTimerRef.current = setTimeout(handleClose, 350);
     } catch (e: unknown) {
       if (e instanceof RateLimitError) {
         setError(e.message);
