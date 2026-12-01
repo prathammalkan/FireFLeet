@@ -36,6 +36,7 @@ const nextConfig: NextConfig = {
 
   experimental: {
     optimizePackageImports: ["lucide-react", "recharts", "motion"],
+    agentUpgrade: "security",
   },
 
   async headers() {
