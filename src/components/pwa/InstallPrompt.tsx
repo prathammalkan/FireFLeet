@@ -75,11 +75,13 @@ export function InstallPrompt() {
                 </div>
                 <div>
                   <p className="font-bold text-white">Install FireFleet</p>
-                  <p className="text-[#9ca3af] text-xs">Works offline · No app store needed</p>
+                  <p className="text-[#9ca3af] text-xs">Instant cloud sync · No app store needed</p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={dismiss}
+                aria-label="Dismiss install prompt"
                 className="w-7 h-7 rounded-full bg-[#1a1a24] flex items-center justify-center text-[#9ca3af] active:scale-90 transition-transform"
               >
                 <X className="w-4 h-4" />

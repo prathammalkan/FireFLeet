@@ -1,11 +1,15 @@
-'use client';
+import type { Metadata } from 'next';
+import { FileText } from 'lucide-react';
+import { AuthConditionalNav, BackButton } from '@/components/ui/LegalPageChrome';
 
-import { useRouter } from 'next/navigation';
-import { ArrowLeft, FileText } from 'lucide-react';
-import { Navigation } from '@/components/ui/Navigation';
+export const metadata: Metadata = {
+  title: 'Terms of Service — FireFleet',
+  description:
+    'Terms of Service, RBI non-bank disclaimers, and governing law for FireFleet personal expense tracking.',
+  alternates: { canonical: '/terms' },
+};
 
 export default function TermsOfService() {
-  const router = useRouter();
   const navBottom = 'calc(64px + env(safe-area-inset-bottom, 0px))';
 
   return (
@@ -14,17 +18,11 @@ export default function TermsOfService() {
       style={{ paddingBottom: `calc(${navBottom} + 24px)` }}
     >
       <div
-        className="px-5 pb-6"
+        className="max-w-md mx-auto px-5 pb-6"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}
       >
         <header className="flex items-center gap-3 mb-6">
-          <button
-            onClick={() => router.back()}
-            className="w-9 h-9 rounded-xl bg-[#13131a] border border-[#1f1f2e] flex items-center justify-center text-[#9ca3af] active:text-white transition-colors"
-            aria-label="Back"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
+          <BackButton />
           <div className="flex items-center gap-2">
             <FileText className="w-6 h-6 text-[#f97316]" />
             <h1 className="text-xl font-black text-white">Terms of Service</h1>
@@ -33,7 +31,7 @@ export default function TermsOfService() {
 
         <div className="bg-[#13131a] border border-[#1f1f2e] rounded-2xl p-5 space-y-6">
           <p className="text-sm text-[#9ca3af] leading-relaxed">
-            Last updated: November 2026
+            Last updated: December 2026
           </p>
 
           <section>
@@ -74,12 +72,12 @@ export default function TermsOfService() {
           <section>
             <h2 className="text-base font-bold text-white mb-2">6. Termination</h2>
             <p className="text-sm text-[#9ca3af] leading-relaxed">
-              We reserve the right to suspend or terminate your account at any time for violations of these Terms of Service, without prior notice or liability.
+              You may delete your account at any time from Settings. We reserve the right to suspend or terminate your account for violations of these Terms of Service.
             </p>
           </section>
 
           <section>
-            <h2 className="text-base font-bold text-white mb-2">7. Governing Law & Jurisdiction</h2>
+            <h2 className="text-base font-bold text-white mb-2">7. Governing Law &amp; Jurisdiction</h2>
             <p className="text-sm text-[#9ca3af] leading-relaxed">
               These terms shall be governed by and construed in accordance with the laws of India. Any disputes arising under these terms shall be subject to the exclusive jurisdiction of the courts in India.
             </p>
@@ -88,10 +86,10 @@ export default function TermsOfService() {
           <section>
             <h2 className="text-base font-bold text-white mb-2">8. Regulatory Compliance (India)</h2>
             <p className="text-sm text-[#9ca3af] leading-relaxed">
-              This document is an electronic record in terms of the Information Technology Act, 2000. 
-              <br/><br/>
+              This document is an electronic record in terms of the Information Technology Act, 2000.
+              <br /><br />
               <strong>RBI Disclaimer:</strong> FireFleet is NOT a bank, Non-Banking Financial Company (NBFC), or payment system operator. It does NOT hold, transfer, or process any monetary transactions. It is purely an expense tracking tool.
-              <br/><br/>
+              <br /><br />
               <strong>Payment Features:</strong> Any future payment features integrated into the app will comply with Reserve Bank of India (RBI) guidelines and applicable PPI/PA/PG regulations.
             </p>
           </section>
@@ -107,12 +105,14 @@ export default function TermsOfService() {
             <h2 className="text-base font-bold text-white mb-2">10. Contact Us</h2>
             <p className="text-sm text-[#9ca3af] leading-relaxed">
               For any questions regarding these Terms, please contact us at:{' '}
-              <a href="mailto:firefleet.app@gmail.com" className="text-[#f97316]">firefleet.app@gmail.com</a>
+              <a href="mailto:firefleet.app@gmail.com" className="text-[#f97316] underline">
+                firefleet.app@gmail.com
+              </a>
             </p>
           </section>
         </div>
       </div>
-      <Navigation />
+      <AuthConditionalNav />
     </div>
   );
 }

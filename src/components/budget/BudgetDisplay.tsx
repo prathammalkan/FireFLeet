@@ -61,6 +61,7 @@ export const BudgetDisplay = memo(function BudgetDisplay({
             value={remaining}
             className="text-[56px] font-black text-white leading-none tracking-tight"
             decimals={hasFractionalRemaining ? 2 : 0}
+            currency={budget.currency}
           />
         </div>
 

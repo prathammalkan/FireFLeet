@@ -131,18 +131,18 @@ function offlinePage() {
     @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
     h1{font-size:1.5rem;font-weight:900;margin-bottom:.5rem;letter-spacing:-.02em}
     p{color:#9ca3af;font-size:.9rem;margin-bottom:2rem;line-height:1.6;max-width:280px}
-    button{padding:.875rem 2rem;border-radius:1rem;background:linear-gradient(135deg,#f97316,#ea580c);
-           color:#fff;font-weight:700;border:none;font-size:1rem;cursor:pointer;
-           box-shadow:0 8px 24px rgba(249,115,22,.3);transition:opacity .15s;touch-action:manipulation}
-    button:active{opacity:.8}
-    .hint{margin-top:1.5rem;font-size:.75rem;color:#4b5563}
+    .btn{display:inline-block;padding:.875rem 2rem;border-radius:1rem;background:linear-gradient(135deg,#f97316,#ea580c);
+         color:#fff;font-weight:700;border:none;font-size:1rem;cursor:pointer;text-decoration:none;
+         box-shadow:0 8px 24px rgba(249,115,22,.3);transition:opacity .15s;touch-action:manipulation}
+    .btn:active{opacity:.8}
+    .hint{margin-top:1.5rem;font-size:.75rem;color:#9ca3af}
   </style>
 </head>
 <body>
   <div class="icon">📡</div>
   <h1>You're offline</h1>
   <p>FireFleet needs a connection to securely load your financial data.</p>
-  <button onclick="location.reload()">Retry</button>
+  <a class="btn" href="">Retry</a>
   <p class="hint">Your data is safe in the cloud and will load once you're back online.</p>
 </body>
 </html>`,

@@ -52,8 +52,15 @@ function HomeContent() {
   const { user, loading: authLoading } = useAuth();
   const budget = useStore((s) => s.budget);
   const transactions = useStore((s) => s.transactions);
-  const { deleteTransaction, restoreTransaction, deleteError, clearDeleteError } = useTransactions();
-  useBudget();
+  const {
+    fetchTransactions,
+    deleteTransaction,
+    restoreTransaction,
+    error: txError,
+    deleteError,
+    clearDeleteError,
+  } = useTransactions();
+  const { fetchBudget, error: budgetError } = useBudget();
 
   // Register SW once
   useEffect(() => {
@@ -177,7 +184,13 @@ function HomeContent() {
       </div>
 
       {/* Budget */}
-      {budget ? <BudgetDisplay onTopUp={openTopUp} /> : <NoBudgetCard onSetup={() => router.push('/setup')} />}
+      {budget ? (
+        <BudgetDisplay onTopUp={openTopUp} />
+      ) : budgetError ? (
+        <FetchErrorCard message={budgetError} onRetry={() => void fetchBudget(true)} />
+      ) : (
+        <NoBudgetCard onSetup={() => router.push('/setup')} />
+      )}
 
       {/* Recent transactions */}
       <div className="px-5 mt-1 pb-6">
@@ -193,8 +206,26 @@ function HomeContent() {
           )}
         </div>
 
+        {txError && (
+          <div
+            role="alert"
+            className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-[#ef4444]/30 bg-[#3a1515] px-4 py-3 text-sm text-[#fecaca]"
+          >
+            <span>{txError}</span>
+            <button
+              type="button"
+              onClick={() => void fetchTransactions(true)}
+              className="shrink-0 font-bold text-white underline"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {transactions.length === 0 ? (
-          <EmptyState onAdd={budget ? openAdd : () => router.push('/setup')} hasBudget={Boolean(budget)} />
+          txError ? null : (
+            <EmptyState onAdd={budget ? openAdd : () => router.push('/setup')} hasBudget={Boolean(budget)} />
+          )
         ) : (
           <div className="flex flex-col gap-2">
             {recentGroups.map((group) => (
@@ -276,6 +307,26 @@ export default function HomePage() {
     }>
       <HomeContent />
     </Suspense>
+  );
+}
+
+function FetchErrorCard({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="mx-5 mt-6 p-6 rounded-3xl bg-[#3a1515] border border-[#ef4444]/30 animate-fade-slide-up"
+    >
+      <p className="text-4xl mb-3">⚠️</p>
+      <h2 className="text-lg font-bold text-white mb-1">Connection issue</h2>
+      <p className="text-[#fecaca] text-sm mb-5">{message}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="px-6 py-3 rounded-2xl bg-gradient-to-r from-[#f97316] to-[#ea580c] text-white font-bold active:opacity-80 transition-opacity"
+      >
+        Retry
+      </button>
+    </div>
   );
 }
 

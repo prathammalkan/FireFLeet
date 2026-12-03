@@ -20,6 +20,8 @@ const supabase = getSupabaseBrowserClient();
 
 const VALID_CATEGORY_IDS = new Set<string>(CATEGORIES.map((c) => c.id));
 const TX_REVALIDATE_COOLDOWN_MS = 2 * 60 * 1000; // 2 minutes (matches cache TTL)
+const TX_PAGE_SIZE = 500;
+const TX_MAX_PAGES = 20; // up to 10,000 rows per budget period
 
 function normalizeCategory(raw: unknown): string {
   const val = String(raw || 'other').slice(0, 50);
@@ -38,6 +40,8 @@ interface TransactionRow {
 
 export function useTransactions() {
   const { user } = useAuth();
+  const [error, setError] = useState<string | null>(null);
+  const clearError = useCallback(() => setError(null), []);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const clearDeleteError = useCallback(() => setDeleteError(null), []);
   const budget = useStore((s) => s.budget);
@@ -80,30 +84,40 @@ export function useTransactions() {
     }
 
     await dedupeInFlight(fetchKey, async () => {
-      const { data, error } = await supabase
-        .from('transactions')
-        .select('id, amount, category, comment, created_at, user_id, budget_id')
-        .eq('user_id', callerUserId)
-        .eq('budget_id', callerBudgetId)
-        .order('created_at', { ascending: false })
-        .limit(500);
+      try {
+        const allRows: TransactionRow[] = [];
+        for (let page = 0; page < TX_MAX_PAGES; page += 1) {
+          const from = page * TX_PAGE_SIZE;
+          const to = from + TX_PAGE_SIZE - 1;
+          const { data, error: dbError } = await supabase
+            .from('transactions')
+            .select('id, amount, category, comment, created_at, user_id, budget_id')
+            .eq('user_id', callerUserId)
+            .eq('budget_id', callerBudgetId)
+            .order('created_at', { ascending: false })
+            .range(from, to);
 
-      // After await: verify the active user/budget still match the caller's identity.
-      const currentState = useStore.getState();
-      if (
-        currentState.currentUser?.id !== callerUserId ||
-        currentState.budget?.id !== callerBudgetId
-      ) {
-        return;
-      }
+          // After await: verify the active user/budget still match the caller's identity.
+          const currentState = useStore.getState();
+          if (
+            currentState.currentUser?.id !== callerUserId ||
+            currentState.budget?.id !== callerBudgetId
+          ) {
+            return;
+          }
 
-      if (error) {
-        console.warn('fetchTransactions: database request failed', error.message);
-        return;
-      }
+          if (dbError) {
+            console.warn('fetchTransactions: database request failed', dbError.message);
+            setError('Could not load expenses. Check your connection and retry.');
+            return;
+          }
 
-      if (data) {
-        const normalised = data
+          if (!data || data.length === 0) break;
+          allRows.push(...(data as TransactionRow[]));
+          if (data.length < TX_PAGE_SIZE) break;
+        }
+
+        const normalised = allRows
           // Keep rows pending deletion hidden until the DB delete lands
           .filter((t: TransactionRow) => !pendingDeletes.has(String(t.id)))
           // Defence-in-depth: ensure every returned row belongs to the caller
@@ -114,10 +128,21 @@ export function useTransactions() {
           )
           .map((t: TransactionRow) => normaliseRow(t));
 
+        setError(null);
         setTransactions(normalised);
         markFetched(fetchKey);
         // Write to cache after successful fetch (account + budget isolated)
         void setCachedTransactions(callerUserId, callerBudgetId, normalised);
+      } catch (err) {
+        const currentState = useStore.getState();
+        if (
+          currentState.currentUser?.id !== callerUserId ||
+          currentState.budget?.id !== callerBudgetId
+        ) {
+          return;
+        }
+        console.warn('fetchTransactions: unexpected failure', err instanceof Error ? err.message : 'unknown');
+        setError('Could not load expenses. Check your connection and retry.');
       }
     });
   }, [user, budget, setTransactions]);
@@ -348,6 +373,8 @@ export function useTransactions() {
     addTransaction,
     deleteTransaction,
     restoreTransaction,
+    error,
+    clearError,
     deleteError,
     clearDeleteError,
   };

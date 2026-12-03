@@ -2,6 +2,21 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV === "development";
 
+function getSupabaseConnectOrigins(): string[] {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!raw) {
+    return ["https://*.supabase.co", "wss://*.supabase.co"];
+  }
+  try {
+    const parsed = new URL(raw);
+    return [parsed.origin, `wss://${parsed.host}`];
+  } catch {
+    return ["https://*.supabase.co", "wss://*.supabase.co"];
+  }
+}
+
+const supabaseOrigins = getSupabaseConnectOrigins().join(" ");
+
 // Build once so the CSP string is stable across requests
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
@@ -15,7 +30,7 @@ const CONTENT_SECURITY_POLICY = [
   "font-src 'self'",
   // No remote images are rendered; data: covers inline SVGs, blob: covers export previews
   "img-src 'self' data: blob:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://accounts.google.com",
+  `connect-src 'self' ${supabaseOrigins} https://accounts.google.com`,
   "frame-src https://accounts.google.com",
   "worker-src 'self'",
   "manifest-src 'self'",

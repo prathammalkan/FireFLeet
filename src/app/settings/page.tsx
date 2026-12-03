@@ -2,15 +2,15 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { LogOut, Download, RefreshCw, Moon, Sun, ChevronRight, User, TrendingUp, AlertTriangle } from 'lucide-react';
+import { LogOut, Download, RefreshCw, Moon, Sun, ChevronRight, User, TrendingUp, AlertTriangle, Trash2 } from 'lucide-react';
 import { Navigation } from '@/components/ui/Navigation';
 import { BottomSheet } from '@/components/ui/BottomSheet';
-import { useAuth } from '@/hooks/useAuth';
+import { clearFireFleetLocalStorage, useAuth } from '@/hooks/useAuth';
 import { useBudget } from '@/hooks/useBudget';
 import { useTransactions } from '@/hooks/useTransactions';
 import { useStore } from '@/lib/store';
 import { getSupabaseBrowserClient } from '@/lib/supabase';
-import { clearUserCache } from '@/lib/cache';
+import { clearAllCache, clearUserCache } from '@/lib/cache';
 import { clearPendingDeleteTracking } from '@/lib/pendingDeletes';
 import { assertMutationAllowed, RateLimitError, resetFetchState } from '@/lib/rateLimit';
 import { escapeCsvCell, formatCurrency } from '@/lib/utils';
@@ -29,6 +29,9 @@ export default function SettingsPage() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [statusMessage, setStatusMessage] = useState<{ type: 'error' | 'info'; text: string } | null>(null);
   const [showTopUp, setShowTopUp] = useState(false);
   const supabase = getSupabaseBrowserClient();
@@ -51,19 +54,41 @@ export default function SettingsPage() {
     setStatusMessage(null);
     try {
       assertMutationAllowed(`budget-reset:${user.id}`);
-      if (budget?.id) {
-        const { error } = await supabase
-          .from('budgets')
-          .delete()
-          .eq('id', budget.id)
-          .eq('user_id', user.id);
-        if (error) {
-          setStatusMessage({ type: 'error', text: 'Failed to reset data. Please try again.' });
-          setResetting(false);
-          setConfirmResetOpen(false);
-          return;
-        }
+
+      // Delete ALL user-owned rows: orphaned/active transactions, all budgets (including expired), and categories
+      const { error: txErr } = await supabase
+        .from('transactions')
+        .delete()
+        .eq('user_id', user.id);
+      if (txErr) {
+        setStatusMessage({ type: 'error', text: 'Failed to reset transactions. Please try again.' });
+        setResetting(false);
+        setConfirmResetOpen(false);
+        return;
       }
+
+      const { error: budgetErr } = await supabase
+        .from('budgets')
+        .delete()
+        .eq('user_id', user.id);
+      if (budgetErr) {
+        setStatusMessage({ type: 'error', text: 'Failed to reset budgets. Please try again.' });
+        setResetting(false);
+        setConfirmResetOpen(false);
+        return;
+      }
+
+      const { error: catErr } = await supabase
+        .from('categories')
+        .delete()
+        .eq('user_id', user.id);
+      if (catErr) {
+        setStatusMessage({ type: 'error', text: 'Failed to reset categories. Please try again.' });
+        setResetting(false);
+        setConfirmResetOpen(false);
+        return;
+      }
+
       clearPendingDeleteTracking();
       resetFetchState();
       await clearUserCache(user.id);
@@ -75,6 +100,49 @@ export default function SettingsPage() {
       setStatusMessage({ type: 'error', text });
       setResetting(false);
       setConfirmResetOpen(false);
+    }
+  }
+
+  async function handleDeleteAccount() {
+    if (!user || deletingAccount || deleteConfirmText.trim().toUpperCase() !== 'DELETE') return;
+    setDeletingAccount(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch('/api/account/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'DELETE' }),
+      });
+      const payload = (await res.json().catch(() => null)) as { deleted?: boolean; error?: string } | null;
+
+      if (!res.ok || !payload?.deleted) {
+        setStatusMessage({
+          type: 'error',
+          text: payload?.error ?? 'Could not delete your account. Please try again.',
+        });
+        setDeletingAccount(false);
+        setConfirmDeleteOpen(false);
+        setDeleteConfirmText('');
+        return;
+      }
+
+      clearPendingDeleteTracking();
+      resetFetchState();
+      await clearUserCache(user.id);
+      await clearAllCache();
+      clearFireFleetLocalStorage();
+      reset();
+      await signOut();
+      setConfirmDeleteOpen(false);
+      router.replace('/auth');
+    } catch {
+      setStatusMessage({
+        type: 'error',
+        text: 'Network error while deleting account. Please try again.',
+      });
+      setDeletingAccount(false);
+      setConfirmDeleteOpen(false);
+      setDeleteConfirmText('');
     }
   }
 
@@ -198,6 +266,19 @@ export default function SettingsPage() {
             onClick={() => setConfirmResetOpen(true)}
             danger
           />
+          <ActionRow
+            icon={
+              deletingAccount
+                ? <div className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin-slow" />
+                : <Trash2 className="w-4 h-4" />
+            }
+            label={deletingAccount ? 'Deleting account…' : 'Delete account permanently'}
+            onClick={() => {
+              setDeleteConfirmText('');
+              setConfirmDeleteOpen(true);
+            }}
+            danger
+          />
         </SettingsSection>
 
         {/* Legal */}
@@ -229,7 +310,9 @@ export default function SettingsPage() {
           {loggingOut ? 'Signing out…' : 'Sign Out'}
         </button>
 
-        <p className="text-center text-[#4b5563] text-xs pb-2">FireFleet v1.0.0</p>
+        <p className="text-center text-[#9ca3af] text-xs pb-2">
+          FireFleet v1.0.0 · Daily safe-to-spend engine in the NisFlow Finance ecosystem
+        </p>
       </div>
 
       <Navigation />
@@ -243,7 +326,7 @@ export default function SettingsPage() {
           <div className="flex items-start gap-3 bg-[#ef4444]/10 border border-[#ef4444]/20 rounded-2xl p-4">
             <AlertTriangle className="w-5 h-5 text-[#ef4444] shrink-0 mt-0.5" />
             <p className="text-sm text-[#9ca3af] leading-relaxed">
-              This permanently deletes your active budget, all transactions, and cached data on this device. This cannot be undone.
+              This permanently deletes all your budgets (active and expired), all transactions, custom categories, and cached data on this device. This cannot be undone.
             </p>
           </div>
           <div className="flex gap-3">
@@ -262,6 +345,47 @@ export default function SettingsPage() {
               className="flex-1 h-12 rounded-2xl bg-[#ef4444] text-white font-bold active:opacity-80 disabled:opacity-50"
             >
               {resetting ? 'Resetting…' : 'Delete Everything'}
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
+      <BottomSheet
+        isOpen={confirmDeleteOpen}
+        onClose={() => !deletingAccount && setConfirmDeleteOpen(false)}
+        title="Delete your account?"
+      >
+        <div className="px-5 py-4 flex flex-col gap-4">
+          <div className="flex items-start gap-3 bg-[#ef4444]/10 border border-[#ef4444]/20 rounded-2xl p-4">
+            <AlertTriangle className="w-5 h-5 text-[#ef4444] shrink-0 mt-0.5" />
+            <p className="text-sm text-[#9ca3af] leading-relaxed">
+              This permanently deletes your FireFleet account, login credentials, all budgets, all transactions, and all local device cache. Type <strong className="text-white">DELETE</strong> to confirm.
+            </p>
+          </div>
+          <input
+            type="text"
+            value={deleteConfirmText}
+            onChange={(e) => setDeleteConfirmText(e.target.value)}
+            placeholder="Type DELETE to confirm"
+            aria-label="Type DELETE to confirm account deletion"
+            className="w-full h-12 rounded-2xl bg-[#1a1a24] border border-[#1f1f2e] px-4 text-white placeholder:text-[#9ca3af] outline-none focus:border-[#ef4444]"
+            disabled={deletingAccount}
+          />
+          <div className="flex gap-3">
+            <button
+              type="button"
+              disabled={deletingAccount}
+              onClick={() => setConfirmDeleteOpen(false)}
+              className="flex-1 h-12 rounded-2xl bg-[#1a1a24] border border-[#1f1f2e] text-white font-semibold active:opacity-80 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deletingAccount || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+              onClick={handleDeleteAccount}
+              className="flex-1 h-12 rounded-2xl bg-[#ef4444] text-white font-bold active:opacity-80 disabled:opacity-40"
+            >
+              {deletingAccount ? 'Deleting…' : 'Delete Account'}
             </button>
           </div>
         </div>

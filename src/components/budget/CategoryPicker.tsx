@@ -35,6 +35,7 @@ export const CategoryPicker = memo(function CategoryPicker({
           // Pure button — no motion overhead for 9 buttons tapped once
           <button
             key={cat.id}
+            type="button"
             onClick={() => onSelect(cat.id)}
             aria-pressed={isSelected}
             className="flex flex-col items-center gap-1.5 shrink-0 active:scale-90 transition-transform duration-100"

@@ -3,7 +3,16 @@
 import { useBudget } from '@/hooks/useBudget';
 import { useTransactions } from '@/hooks/useTransactions';
 import { useStore } from '@/lib/store';
-import { formatCurrency, getBudgetColor, getSpentAmount, getDaysLeft, localDateKey } from '@/lib/utils';
+import {
+  formatCurrency,
+  getBudgetColor,
+  getCurrencyLocale,
+  getDaysLeft,
+  getRemainingAmount,
+  getSpentAmount,
+  localDateKey,
+  parseDateOnly,
+} from '@/lib/utils';
 import { CATEGORIES, getCategoryById } from '@/components/budget/CategoryPicker';
 import { Navigation } from '@/components/ui/Navigation';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
@@ -16,16 +25,19 @@ import {
 
 export default function AnalyticsPage() {
   const { user, loading: authLoading } = useRequireAuth();
-  useBudget();
-  useTransactions();
+  const { fetchBudget, error: budgetError } = useBudget();
+  const { fetchTransactions, error: txError } = useTransactions();
 
   const budget = useStore((s) => s.budget);
   const transactions = useStore((s) => s.transactions);
+  const theme = useStore((s) => s.theme);
+  const isLight = theme === 'light';
 
   const analytics = useMemo(() => {
     const spent = getSpentAmount(transactions);
-    const remaining = budget ? Math.max(0, budget.amount - spent) : 0;
+    const remaining = budget ? getRemainingAmount(budget, transactions) : 0;
     const spentPct = budget ? Math.min(100, (spent / budget.amount) * 100) : 0;
+    const locale = getCurrencyLocale(budget?.currency ?? 'INR');
 
     const catData = [...CATEGORIES]
       .map((cat) => ({
@@ -41,7 +53,7 @@ export default function AnalyticsPage() {
     const dailyData = Array.from({ length: 7 }, (_, i) => {
       const d = new Date();
       d.setDate(d.getDate() - (6 - i));
-      const label = d.toLocaleDateString('en-IN', { weekday: 'short' });
+      const label = d.toLocaleDateString(locale, { weekday: 'short' });
       const dayStr = localDateKey(d);
       const total = getSpentAmount(
         transactions.filter((t) => localDateKey(t.created_at) === dayStr)
@@ -58,8 +70,9 @@ export default function AnalyticsPage() {
     // On-device pace & end-of-period projection
     let projectedRemaining = remaining;
     if (budget) {
-      const startMs = new Date(`${budget.startDate}T00:00:00`).getTime();
       const todayMs = new Date().setHours(0, 0, 0, 0);
+      const startDate = parseDateOnly(budget.startDate);
+      const startMs = startDate ? startDate.getTime() : todayMs;
       const elapsedDays = Math.max(1, Math.floor((todayMs - startMs) / (1000 * 60 * 60 * 24)) + 1);
       const dailyBurn = spent / elapsedDays;
       const daysLeft = getDaysLeft(budget.endDate);
@@ -109,6 +122,24 @@ export default function AnalyticsPage() {
   } = analytics;
   const hasData = spent > 0;
 
+  if (!budget && budgetError) {
+    return (
+      <div className="page-root flex flex-col items-center justify-center px-5 text-center">
+        <p className="text-5xl mb-4">⚠️</p>
+        <p className="text-white font-bold text-lg">Could not load analytics</p>
+        <p className="text-[#9ca3af] text-sm mt-1 mb-5">{budgetError}</p>
+        <button
+          type="button"
+          onClick={() => void fetchBudget(true)}
+          className="px-6 py-3 rounded-2xl bg-gradient-to-r from-[#f97316] to-[#ea580c] text-white font-bold active:opacity-80 transition-opacity"
+        >
+          Retry
+        </button>
+        <Navigation />
+      </div>
+    );
+  }
+
   if (!budget) {
     return (
       <div className="page-root flex flex-col items-center justify-center px-5 text-center">
@@ -126,6 +157,25 @@ export default function AnalyticsPage() {
     );
   }
 
+  const tooltipContentStyle = isLight
+    ? {
+        background: '#ffffff',
+        border: '1px solid #e2e8f0',
+        borderRadius: 10,
+        color: '#0f172a',
+        fontSize: 12,
+      }
+    : {
+        background: '#13131a',
+        border: '1px solid #1f1f2e',
+        borderRadius: 10,
+        color: '#fff',
+        fontSize: 12,
+      };
+  const tickColor = isLight ? '#475569' : '#9ca3af';
+  const barSpentFill = isLight ? '#94a3b8' : '#2a2a3a';
+  const barEmptyFill = isLight ? '#e2e8f0' : '#1a1a24';
+
   return (
     <div className="page-root">
       {/* Header */}
@@ -137,6 +187,22 @@ export default function AnalyticsPage() {
       </div>
 
       <div className="px-5 pt-4 pb-4 flex flex-col gap-4">
+        {txError && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 rounded-2xl border border-[#ef4444]/30 bg-[#3a1515] px-4 py-3 text-sm text-[#fecaca]"
+          >
+            <span>{txError}</span>
+            <button
+              type="button"
+              onClick={() => void fetchTransactions(true)}
+              className="shrink-0 font-bold text-white underline"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {/* Summary */}
         <div className="grid grid-cols-2 gap-3">
           <SummaryCard label="Spent" value={formatCurrency(spent, budget.currency)} color="#ef4444" emoji="💸" />
@@ -176,17 +242,20 @@ export default function AnalyticsPage() {
                   dataKey="label"
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fill: '#6b7280', fontSize: 11, fontWeight: 600 }}
+                  tick={{ fill: tickColor, fontSize: 11, fontWeight: 600 }}
                 />
                 <YAxis hide />
                 <Tooltip
                   cursor={{ fill: 'rgba(249,115,22,0.05)' }}
-                  contentStyle={{ background: '#13131a', border: '1px solid #1f1f2e', borderRadius: 10, color: '#fff', fontSize: 12 }}
+                  contentStyle={tooltipContentStyle}
                   formatter={(v) => [formatCurrency(Number(v ?? 0), budget.currency), 'Spent']}
                 />
                 <Bar dataKey="total" radius={[5, 5, 0, 0]} isAnimationActive={false}>
                   {dailyData.map((entry, i) => (
-                    <Cell key={i} fill={entry.isToday ? '#f97316' : entry.total > 0 ? '#2a2a3a' : '#1a1a24'} />
+                    <Cell
+                      key={i}
+                      fill={entry.isToday ? '#f97316' : entry.total > 0 ? barSpentFill : barEmptyFill}
+                    />
                   ))}
                 </Bar>
               </BarChart>
@@ -209,6 +278,7 @@ export default function AnalyticsPage() {
                       innerRadius={30}
                       outerRadius={52}
                       dataKey="value"
+                      nameKey="name"
                       strokeWidth={0}
                       paddingAngle={2}
                       isAnimationActive={false}
@@ -217,11 +287,18 @@ export default function AnalyticsPage() {
                         <Cell key={i} fill={entry.color} />
                       ))}
                     </Pie>
+                    <Tooltip
+                      contentStyle={tooltipContentStyle}
+                      formatter={(v, name) => [
+                        formatCurrency(Number(v ?? 0), budget.currency),
+                        String(name ?? ''),
+                      ]}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
               <div className="flex-1 flex flex-col gap-2 min-w-0">
-                {catData.slice(0, 5).map((cat) => (
+                {catData.map((cat) => (
                   <div key={cat.id} className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: cat.color }} />

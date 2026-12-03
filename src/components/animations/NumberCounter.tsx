@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 import { motion, useSpring, useTransform, useMotionValue } from 'motion/react';
+import { getCurrencyLocale } from '@/lib/utils';
+import type { Currency } from '@/lib/store';
 
 interface NumberCounterProps {
   value: number;
@@ -9,6 +11,7 @@ interface NumberCounterProps {
   prefix?: string;
   suffix?: string;
   decimals?: number;
+  currency?: Currency;
 }
 
 export function NumberCounter({
@@ -17,9 +20,11 @@ export function NumberCounter({
   prefix = '',
   suffix = '',
   decimals = 0,
+  currency = 'INR',
 }: NumberCounterProps) {
   // Guard: never animate NaN/Infinity — show 0 instead
   const safeValue = isFinite(value) && !isNaN(value) ? value : 0;
+  const locale = getCurrencyLocale(currency);
 
   const motionValue = useMotionValue(safeValue);
   const springValue = useSpring(motionValue, {
@@ -29,7 +34,7 @@ export function NumberCounter({
 
   const displayValue = useTransform(springValue, (v) => {
     const safeV = isFinite(v) ? v : 0;
-    return safeV.toLocaleString('en-IN', {
+    return safeV.toLocaleString(locale, {
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
     });

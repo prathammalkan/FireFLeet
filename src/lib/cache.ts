@@ -263,3 +263,33 @@ export async function clearUserCache(userId: string): Promise<void> {
     // best-effort — sign-out still proceeds
   }
 }
+
+/**
+ * Unconditionally clear all IndexedDB object stores (`budgets`, `transactions`).
+ * Used on sign-out / account deletion so no cached financial data survives
+ * even if auth bootstrap timed out and userId was unavailable.
+ */
+export async function clearAllCache(): Promise<void> {
+  try {
+    const db = await openDB();
+    if (!db) return;
+
+    await Promise.all(
+      ['budgets', 'transactions'].map(
+        (storeName) =>
+          new Promise<void>((resolve) => {
+            try {
+              const tx = db.transaction(storeName, 'readwrite');
+              tx.objectStore(storeName).clear();
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => resolve();
+            } catch {
+              resolve();
+            }
+          })
+      )
+    );
+  } catch {
+    // best-effort — sign-out still proceeds
+  }
+}

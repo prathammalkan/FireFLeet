@@ -22,8 +22,16 @@ export default function HistoryPage() {
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const transactions = useStore((s) => s.transactions);
   const budget = useStore((s) => s.budget);
-  const { deleteTransaction, restoreTransaction, deleteError, clearDeleteError } = useTransactions();
-  useBudget();
+  const theme = useStore((s) => s.theme);
+  const {
+    fetchTransactions,
+    deleteTransaction,
+    restoreTransaction,
+    error: txError,
+    deleteError,
+    clearDeleteError,
+  } = useTransactions();
+  const { fetchBudget, error: budgetError } = useBudget();
 
   useEffect(() => {
     return () => {
@@ -145,7 +153,11 @@ export default function HistoryPage() {
               className="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1"
               style={
                 filterCat === cat.id
-                  ? { background: cat.color + '22', border: `1px solid ${cat.color}50`, color: '#fff' }
+                  ? {
+                      background: cat.color + '22',
+                      border: `1px solid ${cat.color}50`,
+                      color: theme === 'light' ? '#0f172a' : '#fff',
+                    }
                   : { background: '#13131a', border: '1px solid #1f1f2e', color: '#9ca3af' }
               }
             >
@@ -156,6 +168,24 @@ export default function HistoryPage() {
       </div>
 
       <div className="px-5 pt-4 pb-4">
+        {(budgetError || txError) && (
+          <div
+            role="alert"
+            className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-[#ef4444]/30 bg-[#3a1515] px-4 py-3 text-sm text-[#fecaca]"
+          >
+            <span>{budgetError ?? txError}</span>
+            <button
+              type="button"
+              onClick={() => {
+                if (budgetError) void fetchBudget(true);
+                if (txError) void fetchTransactions(true);
+              }}
+              className="shrink-0 font-bold text-white underline"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {deleteError && (
           <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-[#ef4444]/30 bg-[#3a1515] px-4 py-3 text-sm text-[#fecaca]">
             <span>{deleteError}</span>

@@ -10,10 +10,60 @@ const geist = Geist({
   preload: true,
 });
 
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://fire-f-leet.vercel.app";
+
+const SOFTWARE_APP_JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "FireFleet",
+  applicationCategory: "FinanceApplication",
+  operatingSystem: "Web, iOS, Android",
+  description:
+    "Track daily expenses and calculate your safe-to-spend pace with integer-cent precision. Part of the NisFlow Finance ecosystem.",
+  url: APP_URL,
+  offers: {
+    "@type": "Offer",
+    price: "0",
+    priceCurrency: "INR",
+  },
+  isPartOf: {
+    "@type": "Organization",
+    name: "NisFlow Finance",
+  },
+};
+
 export const metadata: Metadata = {
+  metadataBase: new URL(APP_URL),
   title: "FireFleet — Plan Your Wealth",
-  description: "Track expenses, manage your budget, and stay on track. A beautiful personal finance tracker.",
+  description:
+    "Track expenses, manage your daily safe-to-spend pace, and stay on budget. Part of the NisFlow Finance ecosystem.",
+  alternates: {
+    canonical: "/",
+  },
   manifest: "/manifest.json",
+  openGraph: {
+    type: "website",
+    url: APP_URL,
+    siteName: "FireFleet",
+    title: "FireFleet — Plan Your Wealth",
+    description:
+      "Daily safe-to-spend budget tracker with integer-cent accuracy and instant cloud sync. Part of the NisFlow Finance ecosystem.",
+    images: [
+      {
+        url: "/icons/icon-512x512.png",
+        width: 512,
+        height: 512,
+        alt: "FireFleet App Icon",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary",
+    title: "FireFleet — Plan Your Wealth",
+    description:
+      "Daily safe-to-spend budget tracker with integer-cent accuracy. Part of the NisFlow Finance ecosystem.",
+    images: ["/icons/icon-512x512.png"],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
@@ -46,6 +96,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={geist.variable} suppressHydrationWarning>
       <body className="bg-[#0a0a0f] text-white antialiased overscroll-none">
+        <script type="application/ld+json">{JSON.stringify(SOFTWARE_APP_JSON_LD)}</script>
         <ThemeSync />
         {children}
       </body>

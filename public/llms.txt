@@ -1,0 +1,16 @@
+# FireFleet
+
+> FireFleet is a mobile-first personal expense tracker and daily safe-to-spend budgeting PWA. FireFleet's daily safe-to-spend engine is part of the NisFlow Finance ecosystem.
+
+## Core Capabilities
+- **Daily Safe-to-Spend Engine**: Integer-cent arithmetic calculates your remaining daily allowance across weekly, monthly, or custom budget periods without floating-point drift.
+- **Fast Mobile Entry**: Custom numeric keypad, 9 built-in spending categories, optional notes, and 60fps swipe-to-delete with a 5-second undo window.
+- **Multi-Currency Support**: Supports INR, USD, EUR, GBP, JPY, AUD, and CAD with locale-matched formatting.
+- **Security & Privacy**: Powered by Supabase Postgres with Row Level Security (RLS), account-isolated IndexedDB device caching, strict CSP headers, self-serve CSV export, data reset, and account deletion aligned with India's IT Act 2000 and DPDP Act 2023.
+
+## Public Pages
+- [Overview & NisFlow Finance Ecosystem](/welcome): Product overview, security posture, and onboarding entry point.
+- [Onboarding](/onboarding): Quick introduction to FireFleet's budget workflow.
+- [Privacy Policy](/privacy): Data collection, storage, retention, DPDP Act 2023 rights, and age 18+ consent notice.
+- [Terms of Service](/terms): Service terms and RBI non-bank disclaimer.
+- [Licenses & Legal](/legal): Open-source licenses and Grievance Officer details.

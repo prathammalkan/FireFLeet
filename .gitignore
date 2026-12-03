@@ -42,6 +42,7 @@ next-env.d.ts
 
 # unlazy skill artifacts (machine-specific; not portable)
 .unlazy/
+.agents/
 skills-lock.json
 
 # opencode config (machine-specific)

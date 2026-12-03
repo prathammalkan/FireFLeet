@@ -76,6 +76,10 @@ export function getCurrencySymbol(currency: Currency = 'INR'): string {
   return CURRENCY_CONFIG[isValidCurrency(currency) ? currency : 'INR']?.symbol || '₹';
 }
 
+export function getCurrencyLocale(currency: Currency = 'INR'): string {
+  return CURRENCY_CONFIG[isValidCurrency(currency) ? currency : 'INR']?.locale || 'en-IN';
+}
+
 // ─── Date Utilities ───────────────────────────────────────────────────────────
 
 /**
@@ -102,7 +106,7 @@ function shiftDaysKey(base: Date, days: number): string {
   return localDateKey(d);
 }
 
-function parseDateOnly(date: string): Date | null {
+export function parseDateOnly(date: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     const d = new Date(date);
     return isNaN(d.getTime()) ? null : d;

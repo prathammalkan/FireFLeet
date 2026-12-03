@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'motion/react';
 import { Mail, Flame, ArrowRight } from 'lucide-react';
@@ -205,10 +206,16 @@ export default function AuthPage() {
                 </button>
               </form>
 
-              <p className="text-center text-[#4b5563] text-xs mt-6">
+              <p className="text-center text-[#9ca3af] text-xs mt-6">
                 By continuing, you agree to our{' '}
-                <a href="/terms" className="text-[#f97316] underline">Terms</a> &{' '}
-                <a href="/privacy" className="text-[#f97316] underline">Privacy Policy</a>
+                <Link href="/terms" className="text-[#f97316] underline">Terms</Link> &amp;{' '}
+                <Link href="/privacy" className="text-[#f97316] underline">Privacy Policy</Link>
+              </p>
+              <p className="text-center text-[#9ca3af] text-[11px] mt-3">
+                Part of the NisFlow Finance ecosystem ·{' '}
+                <Link href="/welcome" className="text-white underline hover:text-[#f97316]">
+                  Learn more
+                </Link>
               </p>
             </motion.div>
           )}
