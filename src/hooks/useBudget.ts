@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getSupabaseBrowserClient } from '@/lib/supabase';
 import { useStore } from '@/lib/store';
 import { useAuth } from './useAuth';
@@ -35,6 +35,8 @@ interface CreateBudgetParams {
 
 export function useBudget() {
   const { user } = useAuth();
+  const [error, setError] = useState<string | null>(null);
+  const clearError = useCallback(() => setError(null), []);
   const setBudget = useStore((s) => s.setBudget);
   const setTransactions = useStore((s) => s.setTransactions);
   const budget = useStore((s) => s.budget);
@@ -50,67 +52,78 @@ export function useBudget() {
     }
 
     await dedupeInFlight(fetchKey, async () => {
-      const today = toDateInputValue();
-      const { data, error } = await supabase
-        .from('budgets')
-        .select('id, amount, currency, period_type, start_date, end_date, user_id')
-        .eq('user_id', callerUserId)
-        .gte('end_date', today)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      try {
+        const today = toDateInputValue();
+        const { data, error: dbError } = await supabase
+          .from('budgets')
+          .select('id, amount, currency, period_type, start_date, end_date, user_id')
+          .eq('user_id', callerUserId)
+          .gte('end_date', today)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
 
-      // ACCOUNT-TRANSITION GUARD: after the await the active user may have changed
-      // (sign-out, account switch). Discard a response that belongs to a stale session
-      // so it can never populate the new user's store.
-      if (useStore.getState().currentUser?.id !== callerUserId) return;
+        // ACCOUNT-TRANSITION GUARD: after the await the active user may have changed
+        // (sign-out, account switch). Discard a response that belongs to a stale session
+        // so it can never populate the new user's store.
+        if (useStore.getState().currentUser?.id !== callerUserId) return;
 
-      if (error) {
-        console.error('[useBudget] fetch error:', error.message);
-        return;
-      }
-
-      if (data) {
-        // Defence-in-depth: verify the returned row belongs to the caller (RLS + .eq() enforce
-        // this server-side, but an explicit check ensures a logic bug cannot cross user data).
-        if (String(data.user_id) !== callerUserId) {
-          console.error('[useBudget] Cross-user data in response; discarding');
+        if (dbError) {
+          console.error('[useBudget] fetch error:', dbError.message);
+          setError('Could not load your budget. Check your connection and retry.');
           return;
         }
 
-        // SEC-04 FIX: Validate all server values before trusting them
-        const currency = isValidCurrency(data.currency) ? data.currency : 'INR';
-        const periodType = VALID_PERIOD_TYPES.includes(data.period_type as PeriodType)
-          ? (data.period_type as PeriodType)
-          : 'monthly';
-        const amount = Number(data.amount);
+        if (data) {
+          // Defence-in-depth: verify the returned row belongs to the caller (RLS + .eq() enforce
+          // this server-side, but an explicit check ensures a logic bug cannot cross user data).
+          if (String(data.user_id) !== callerUserId) {
+            console.error('[useBudget] Cross-user data in response; discarding');
+            setError('Session mismatch while loading budget. Please retry.');
+            return;
+          }
 
-        if (!isFinite(amount) || amount <= 0) {
-          console.error('[useBudget] Invalid amount from server:', data.amount);
-          return;
+          // SEC-04 FIX: Validate all server values before trusting them
+          const currency = isValidCurrency(data.currency) ? data.currency : 'INR';
+          const periodType = VALID_PERIOD_TYPES.includes(data.period_type as PeriodType)
+            ? (data.period_type as PeriodType)
+            : 'monthly';
+          const amount = Number(data.amount);
+
+          if (!isFinite(amount) || amount <= 0) {
+            console.error('[useBudget] Invalid amount from server:', data.amount);
+            setError('Received invalid budget data from server.');
+            return;
+          }
+
+          const validated = {
+            id: String(data.id),
+            amount: Math.round(amount * 100) / 100,  // normalize to 2dp
+            currency,
+            periodType,
+            startDate: String(data.start_date),
+            endDate: String(data.end_date),
+            userId: callerUserId,
+          };
+
+          setError(null);
+          setBudget(validated);
+          markFetched(fetchKey);
+
+          // Write to cache after successful fetch (account-isolated by userId)
+          void setCachedBudget(callerUserId, validated);
+        } else {
+          // No active budget — clear any stale budget and transactions
+          setError(null);
+          setBudget(null);
+          setTransactions([]);
+          markFetched(fetchKey);
+          void setCachedBudget(callerUserId, null);
         }
-
-        const validated = {
-          id: String(data.id),
-          amount: Math.round(amount * 100) / 100,  // normalize to 2dp
-          currency,
-          periodType,
-          startDate: String(data.start_date),
-          endDate: String(data.end_date),
-          userId: callerUserId,
-        };
-
-        setBudget(validated);
-        markFetched(fetchKey);
-
-        // Write to cache after successful fetch (account-isolated by userId)
-        void setCachedBudget(callerUserId, validated);
-      } else {
-        // No active budget — clear any stale budget and transactions
-        setBudget(null);
-        setTransactions([]);
-        markFetched(fetchKey);
-        void setCachedBudget(callerUserId, null);
+      } catch (err) {
+        if (useStore.getState().currentUser?.id !== callerUserId) return;
+        console.error('[useBudget] unexpected fetch error:', err instanceof Error ? err.message : 'unknown');
+        setError('Could not load your budget. Check your connection and retry.');
       }
     });
   }, [user, setBudget, setTransactions]);
@@ -268,5 +281,5 @@ export function useBudget() {
     [user, budget, setBudget]
   );
 
-  return { budget, fetchBudget, createBudget, updateBudgetAmount };
+  return { budget, fetchBudget, createBudget, updateBudgetAmount, error, clearError };
 }

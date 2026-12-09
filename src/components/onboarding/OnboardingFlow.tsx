@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'motion/react';
@@ -57,8 +58,15 @@ export function OnboardingFlow() {
   return (
     <div className="page-root flex flex-col overflow-hidden" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
       {/* Skip */}
-      <div className="flex justify-end px-5 pt-4">
+      <div className="flex items-center justify-between px-5 pt-4">
+        <Link
+          href="/welcome"
+          className="text-[#9ca3af] text-xs font-medium px-2 py-1.5 hover:text-white transition-colors"
+        >
+          NisFlow Ecosystem
+        </Link>
         <button
+          type="button"
           onClick={skip}
           className="text-[#9ca3af] text-sm font-medium px-3 py-1.5 active:opacity-60 transition-opacity"
         >

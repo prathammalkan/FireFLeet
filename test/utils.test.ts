@@ -1,4 +1,12 @@
-import { calculateDailyPace, getRemainingAmount, getSpentAmount, localDateKey, toDateInputValue } from '../src/lib/utils';
+import {
+  calculateDailyPace,
+  getCurrencyLocale,
+  getRemainingAmount,
+  getSpentAmount,
+  localDateKey,
+  parseDateOnly,
+  toDateInputValue,
+} from '../src/lib/utils';
 import type { Budget, Transaction } from '../src/lib/store';
 
 const transaction = (amount: number, createdAt = '2026-10-27T00:00:00.000Z'): Transaction => ({
@@ -75,5 +83,25 @@ describe('financial calculations', () => {
 describe('localDateKey', () => {
   it('preserves date-only database values', () => {
     expect(localDateKey('2026-10-27')).toBe('2026-10-27');
+  });
+
+  it('parses YYYY-MM-DD as local calendar date without shifting', () => {
+    const dt = parseDateOnly('2026-10-27');
+    expect(dt).not.toBeNull();
+    expect(dt?.getFullYear()).toBe(2026);
+    expect(dt?.getMonth()).toBe(9);
+    expect(dt?.getDate()).toBe(27);
+  });
+});
+
+describe('getCurrencyLocale', () => {
+  it('maps each supported currency to its matching locale', () => {
+    expect(getCurrencyLocale('INR')).toBe('en-IN');
+    expect(getCurrencyLocale('USD')).toBe('en-US');
+    expect(getCurrencyLocale('EUR')).toBe('de-DE');
+    expect(getCurrencyLocale('GBP')).toBe('en-GB');
+    expect(getCurrencyLocale('JPY')).toBe('ja-JP');
+    expect(getCurrencyLocale('AUD')).toBe('en-AU');
+    expect(getCurrencyLocale('CAD')).toBe('en-CA');
   });
 });

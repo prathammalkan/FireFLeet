@@ -59,6 +59,10 @@ function makeObjectStore(name: string): IDBObjectStore {
       map.delete(String(key));
       return makeReq(() => undefined);
     },
+    clear: () => {
+      map.clear();
+      return makeReq(() => undefined);
+    },
     getAllKeys: () => makeReq(() => [...map.keys()] as IDBValidKey[]),
   } as unknown as IDBObjectStore;
 }
@@ -139,6 +143,7 @@ import {
   getCachedTransactions,
   setCachedTransactions,
   clearUserCache,
+  clearAllCache,
   TTL,
 } from '../src/lib/cache';
 import type { Budget, Transaction } from '../src/lib/store';
@@ -304,6 +309,18 @@ describe('clearUserCache', () => {
 
   it('does nothing for an empty userId', async () => {
     await expect(clearUserCache('')).resolves.toBeUndefined();
+  });
+
+  it('clearAllCache wipes all users and stores unconditionally', async () => {
+    await setCachedBudget('user-a', makeBudget('user-a'));
+    await setCachedBudget('user-b', makeBudget('user-b'));
+    await setCachedTransactions('user-a', 'budget-1', [makeTxFixture('tx-1', 'user-a')]);
+    await setCachedTransactions('user-b', 'budget-2', [makeTxFixture('tx-2', 'user-b')]);
+
+    await clearAllCache();
+
+    expect(mockStores.budgets.size).toBe(0);
+    expect(mockStores.transactions.size).toBe(0);
   });
 });
 

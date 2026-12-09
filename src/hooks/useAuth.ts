@@ -4,7 +4,7 @@ import { useEffect, useCallback, useSyncExternalStore } from 'react';
 import { getSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase';
 import { useStore } from '@/lib/store';
 import { clearPendingDeleteTracking, flushPendingDeletes } from '@/lib/pendingDeletes';
-import { clearUserCache } from '@/lib/cache';
+import { clearAllCache, clearUserCache } from '@/lib/cache';
 import { assertOtpAllowed, resetFetchState } from '@/lib/rateLimit';
 import { isValidEmail } from '@/lib/utils';
 import type { Session, AuthChangeEvent, User } from '@supabase/supabase-js';
@@ -27,6 +27,26 @@ function notifyListeners() {
   for (const listener of listeners) listener();
 }
 
+/**
+ * Clear all FireFleet localStorage keys (`firefleet-storage` and `ff-*`).
+ */
+export function clearFireFleetLocalStorage(): void {
+  try {
+    const keysToRemove: string[] = ['firefleet-storage'];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('ff-')) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      localStorage.removeItem(k);
+    }
+  } catch {
+    // SSR / storage unavailable
+  }
+}
+
 function applySharedSession(session: Session | null) {
   const u = session?.user ?? null;
   const prevId = authSnapshot.user?.id ?? null;
@@ -37,6 +57,7 @@ function applySharedSession(session: Session | null) {
     clearPendingDeleteTracking();
     resetFetchState();
     useStore.getState().reset();
+    void clearUserCache(prevId);
   }
 
   authSnapshot = { user: u, loading: false };
@@ -168,12 +189,18 @@ export function useAuth() {
         await clearUserCache(uid);
       }
     } catch { /* best effort */ }
+
+    // Unconditionally clear all IndexedDB stores & localStorage keys even if
+    // authBootstrap timed out and authSnapshot.user was null.
+    try {
+      await clearAllCache();
+    } catch { /* best effort */ }
     clearPendingDeleteTracking();
     resetFetchState();
 
     // SEC-07 FIX: Clear all in-memory financial data before signing out.
     reset();
-    try { localStorage.removeItem('firefleet-storage'); } catch { /* SSR */ }
+    clearFireFleetLocalStorage();
     authSnapshot = { user: null, loading: false };
     notifyListeners();
 
