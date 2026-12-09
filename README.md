@@ -1,8 +1,27 @@
 # FireFleet
 
-FireFleet is a personal finance Progressive Web App built with Next.js 16, React 19, Zustand, and Supabase.
+[![CI](https://github.com/prathammalkan/FireFLeet/actions/workflows/ci.yml/badge.svg)](https://github.com/prathammalkan/FireFLeet/actions/workflows/ci.yml)
+[![Live Production](https://img.shields.io/badge/Live-Vercel-000000?style=flat-square&logo=vercel)](https://fire-f-leet.vercel.app)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
+[![Security Policy](https://img.shields.io/badge/Security-Policy-green.svg?style=flat-square)](./SECURITY.md)
+
+> A personal wealth & budget Progressive Web App built with Next.js 16, React 19, TypeScript, Zustand, Recharts, and Supabase PostgreSQL (`66` automated Jest tests across `9` suites).
 
 **Live Production:** https://fire-f-leet.vercel.app
+
+## Architecture & Security Highlights
+
+* **Strict Multi-Tenant Isolation:** Row-Level Security (`auth.uid()`) across `budgets`, `transactions`, and `categories` backed by fail-closed database security migrations.
+* **PWA Offline Resilience & Caching:** Installable service worker, deterministic cache invalidation, and rate-limited API boundaries.
+* **Security & Privacy Controls:** Safe redirect host validation, strict HTTP security headers, and DPDP self-service account deletion/data-reset flows.
+* **Verified Release Gate:** Branch-protected `main` enforcing ESLint, TypeScript type checking, `66` Jest unit/isolation tests, and `next build` on every PR.
+
+| Layer | Technology |
+| :--- | :--- |
+| Framework | Next.js 16 · React 19 · TypeScript 5 |
+| State & UI | Zustand · Tailwind CSS v4 · Recharts |
+| Database & Auth | Supabase PostgreSQL (RLS + Auth Migrations) |
+| Verification | Jest (`66` tests / `9` suites) · GitHub Actions CI |
 
 ## Local development
 
