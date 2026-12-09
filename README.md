@@ -9,6 +9,16 @@
 
 **Live Production:** https://fire-f-leet.vercel.app
 
+## Motive & End-to-End Workflows
+
+Traditional expense trackers force users through multi-field forms just to log a small cash or UPI spend, causing abandonment. **FireFleet** eliminates logging friction with an instant calculator-first daily safe-to-spend engine running identically across **Native Android** (`Kotlin` + `Jetpack Compose` + `SQLite WAL`) and **Web PWA** (`Next.js 16` + `IndexedDB`/`localVault`), syncing idempotently via `client_tx_id` to **Supabase PostgreSQL**.
+
+### Core Use Cases & Procedures
+1. **Zero-Friction Daily Capture:** Enter amounts directly on the arithmetic home keypad (`CalculatorHome` / Android Compose screen), see real-time safe-to-spend recalculation in minor units (`shared/firefleet-spec/math-vectors.json`), pick presets/custom tags, or undo within 5 seconds.
+2. **Offline-First Cloud Sync (`syncQueue.ts` / `WorkManager`):** Actions persist locally first (Guest Mode or offline) and replay idempotently using `client_tx_id` when online; `pendingDeletes.ts` guards against deleted items reappearing.
+3. **Flexible Budget Lifecycle:** Modify active budget amounts or cycle end dates without losing transaction logs, switch between **Even Spread** and **Carry Tomorrow**, or close a period early.
+4. **Hardened Data & Migration Governance:** `supabase/migrations/001`–`004` enforce `auth.uid()` RLS, fail-closed privilege checks, `ON DELETE CASCADE` cleanup, and DPDP account deletion (`/api/account/delete`).
+
 ## Buckwheat-Parity & Android Features
 
 * **Calculator-First Daily Engine:** Arithmetic keypad (`+`, `-`, `×`, `÷`) right on the home screen with live daily safe-to-spend impact preview, integer minor-unit math (`shared/firefleet-spec/math-vectors.json`), and zero-login offline Guest Mode.
