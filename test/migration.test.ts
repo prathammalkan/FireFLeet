@@ -9,6 +9,10 @@ const deleteSemanticsMigration = readFileSync(
   resolve(process.cwd(), 'supabase/migrations/003_budget_delete_semantics.sql'),
   'utf8',
 );
+const buckwheatParityMigration = readFileSync(
+  resolve(process.cwd(), 'supabase/migrations/004_buckwheat_parity_schema.sql'),
+  'utf8',
+);
 
 describe('Supabase security remediation migration', () => {
   it('fails closed before changing privileges when required invariants are absent', () => {
@@ -60,5 +64,19 @@ describe('Supabase security remediation migration', () => {
     expect(deleteSemanticsMigration).toContain('DROP CONSTRAINT %I');
     expect(deleteSemanticsMigration).toContain('Expected exactly one transactions.budget_id');
     expect(deleteSemanticsMigration).not.toMatch(/\b(TRUNCATE|DELETE\s+FROM|UPDATE\s+public\.)\b/i);
+  });
+
+  it('adds Buckwheat-parity budget lifecycle, refund, tag, and offline idempotency support safely', () => {
+    expect(buckwheatParityMigration).toContain('RAISE EXCEPTION');
+    expect(buckwheatParityMigration).toContain('NOT VALID');
+    expect(buckwheatParityMigration).toContain('VALIDATE CONSTRAINT');
+    expect(buckwheatParityMigration).toContain("CHECK (status IN ('active', 'completed', 'archived'))");
+    expect(buckwheatParityMigration).toContain("CHECK (distribution_strategy IN ('even', 'carry_next_day'))");
+    expect(buckwheatParityMigration).toContain("CHECK (entry_type IN ('expense', 'refund'))");
+    expect(buckwheatParityMigration).toContain('idx_transactions_user_client_tx');
+    expect(buckwheatParityMigration).toContain('idx_categories_user_slug');
+    expect(buckwheatParityMigration).toContain('TO authenticated');
+    expect(buckwheatParityMigration).toContain('(SELECT auth.uid())');
+    expect(buckwheatParityMigration).not.toMatch(/\b(DROP\s+TABLE|DROP\s+SCHEMA|TRUNCATE|DELETE\s+FROM|UPDATE\s+public\.)\b/i);
   });
 });

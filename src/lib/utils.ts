@@ -1,6 +1,12 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { type Transaction, type Budget, type Currency } from './store';
+import {
+  type Transaction,
+  type Budget,
+  type Currency,
+  type Category,
+  type DistributionStrategy,
+} from './store';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -8,20 +14,38 @@ export function cn(...inputs: ClassValue[]) {
 
 // ─── Currency Formatting ─────────────────────────────────────────────────────
 
-const CURRENCY_CONFIG: Record<Currency, { locale: string; symbol: string }> = {
-  INR: { locale: 'en-IN', symbol: '₹' },
-  USD: { locale: 'en-US', symbol: '$' },
-  EUR: { locale: 'de-DE', symbol: '€' },
-  GBP: { locale: 'en-GB', symbol: '£' },
-  JPY: { locale: 'ja-JP', symbol: '¥' },
-  AUD: { locale: 'en-AU', symbol: 'A$' },
-  CAD: { locale: 'en-CA', symbol: 'C$' },
+const CURRENCY_CONFIG: Record<Currency, { locale: string; symbol: string; minorFactor: number }> = {
+  INR: { locale: 'en-IN', symbol: '₹', minorFactor: 100 },
+  USD: { locale: 'en-US', symbol: '$', minorFactor: 100 },
+  EUR: { locale: 'de-DE', symbol: '€', minorFactor: 100 },
+  GBP: { locale: 'en-GB', symbol: '£', minorFactor: 100 },
+  JPY: { locale: 'ja-JP', symbol: '¥', minorFactor: 1 },
+  AUD: { locale: 'en-AU', symbol: 'A$', minorFactor: 100 },
+  CAD: { locale: 'en-CA', symbol: 'C$', minorFactor: 100 },
+  CHF: { locale: 'de-CH', symbol: 'CHF', minorFactor: 100 },
+  SGD: { locale: 'en-SG', symbol: 'S$', minorFactor: 100 },
+  AED: { locale: 'en-AE', symbol: 'د.إ', minorFactor: 100 },
 };
 
-export const VALID_CURRENCIES: Currency[] = ['INR', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD'];
+export const VALID_CURRENCIES: Currency[] = [
+  'INR',
+  'USD',
+  'EUR',
+  'GBP',
+  'JPY',
+  'AUD',
+  'CAD',
+  'CHF',
+  'SGD',
+  'AED',
+];
 
 export function isValidCurrency(c: unknown): c is Currency {
   return typeof c === 'string' && (VALID_CURRENCIES as string[]).includes(c);
+}
+
+export function getCurrencyMinorFactor(currency: Currency = 'INR'): number {
+  return CURRENCY_CONFIG[isValidCurrency(currency) ? currency : 'INR']?.minorFactor ?? 100;
 }
 
 export function formatCurrency(amount: number, currency: Currency = 'INR'): string {
@@ -84,13 +108,8 @@ export function getCurrencyLocale(currency: Currency = 'INR'): string {
 
 /**
  * Local calendar-date key (YYYY-MM-DD) for a Date or ISO string.
- * Grouping/labels must use the *user's* calendar date — a transaction made
- * at 2am local time is "Today" even when its UTC date is still yesterday.
  */
 export function localDateKey(date: string | Date): string {
-  // Bare date strings are already calendar dates — never re-parse them
-  // (parsing 'YYYY-MM-DD' yields UTC midnight, which shifts a day in
-  // negative-UTC-offset timezones).
   if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
   const d = typeof date === 'string' ? new Date(date) : date;
   if (isNaN(d.getTime())) return '';
@@ -124,24 +143,26 @@ export function toDateInputValue(date: Date = new Date()): string {
   return `${y}-${m}-${day}`;
 }
 
-export function getDaysLeft(endDate: string): number {
+export function diffCalendarDays(startDate: string, endDate: string): number {
+  const start = parseDateOnly(startDate);
+  const end = parseDateOnly(endDate);
+  if (!start || !end) return 0;
+  start.setHours(0, 0, 0, 0);
+  end.setHours(0, 0, 0, 0);
+  return Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+export function getDaysLeft(endDate: string, today: Date = new Date()): number {
   const end = parseDateOnly(endDate);
   if (!end) return 0;
-  const todayLocal = new Date();
+  const todayLocal = new Date(today);
   todayLocal.setHours(0, 0, 0, 0);
-  // Math.round absorbs DST days that are 23h/25h long
   const diffDays = Math.round((end.getTime() - todayLocal.getTime()) / (1000 * 60 * 60 * 24));
   return Math.max(0, diffDays);
 }
 
 export function formatDate(date: string | Date): string {
-  let d: Date | null;
-  if (typeof date === 'string') {
-    // Construct from components so the calendar date is preserved exactly
-    d = parseDateOnly(date);
-  } else {
-    d = date;
-  }
+  const d = typeof date === 'string' ? parseDateOnly(date) : date;
   if (!d || isNaN(d.getTime())) return '—';
   return new Intl.DateTimeFormat('en-IN', {
     day: 'numeric',
@@ -178,34 +199,64 @@ export function getRelativeDate(date: string | Date): string {
 
 // ─── Budget Calculations — integer-cent arithmetic to avoid float drift ──────
 
-/**
- * Sum all transaction amounts using integer arithmetic.
- * Avoids IEEE 754 errors like 0.1 + 0.2 = 0.30000000000000004.
- */
-export function getSpentAmount(transactions: Transaction[]): number {
+function toSignedCents(t: Transaction): number {
+  const raw = Math.round((isFinite(t.amount) ? t.amount : 0) * 100);
+  return t.entryType === 'refund' ? -raw : raw;
+}
+
+export function getGrossSpentAmount(transactions: Transaction[]): number {
   const totalCents = transactions.reduce((sum, t) => {
-    const cents = Math.round((isFinite(t.amount) ? t.amount : 0) * 100);
-    return sum + cents;
+    if (t.entryType === 'refund') return sum;
+    return sum + Math.round((isFinite(t.amount) ? t.amount : 0) * 100);
   }, 0);
   return totalCents / 100;
 }
 
+export function getRefundTotalAmount(transactions: Transaction[]): number {
+  const totalCents = transactions.reduce((sum, t) => {
+    if (t.entryType !== 'refund') return sum;
+    return sum + Math.round((isFinite(t.amount) ? t.amount : 0) * 100);
+  }, 0);
+  return totalCents / 100;
+}
+
+/**
+ * Net spent across transactions (expenses minus refunds) in integer cents.
+ */
+export function getSpentAmount(transactions: Transaction[]): number {
+  const totalCents = transactions.reduce((sum, t) => sum + toSignedCents(t), 0);
+  return totalCents / 100;
+}
+
+export function getEffectiveBudgetCents(budget: Budget): number {
+  const baseCents = Math.round((isFinite(budget.amount) ? budget.amount : 0) * 100);
+  const carry = Math.round(isFinite(budget.carryOverCents ?? 0) ? (budget.carryOverCents ?? 0) : 0);
+  return Math.max(0, baseCents + carry);
+}
+
 export function getRemainingAmount(budget: Budget, transactions: Transaction[]): number {
   const spent = getSpentAmount(transactions);
-  const budgetCents = Math.round(budget.amount * 100);
+  const budgetCents = getEffectiveBudgetCents(budget);
   const spentCents = Math.round(spent * 100);
   return Math.max(0, (budgetCents - spentCents) / 100);
 }
 
-export function getSpentPercentage(budget: Budget, transactions: Transaction[]): number {
-  if (!budget.amount || budget.amount <= 0) return 0;
+export function getRestAmount(budget: Budget, transactions: Transaction[]): number {
   const spent = getSpentAmount(transactions);
-  return Math.min(100, (spent / budget.amount) * 100);
+  const budgetCents = getEffectiveBudgetCents(budget);
+  const spentCents = Math.round(spent * 100);
+  return (budgetCents - spentCents) / 100;
+}
+
+export function getSpentPercentage(budget: Budget, transactions: Transaction[]): number {
+  const effective = getEffectiveBudgetCents(budget) / 100;
+  if (!effective || effective <= 0) return 0;
+  const spent = Math.max(0, getSpentAmount(transactions));
+  return Math.min(100, (spent / effective) * 100);
 }
 
 export function calculateDailyBudget(remaining: number, daysLeft: number): number {
   if (daysLeft <= 0 || !isFinite(remaining)) return 0;
-  // Round to 2 decimal places
   return Math.round((remaining / daysLeft) * 100) / 100;
 }
 
@@ -214,12 +265,15 @@ export interface DailyPaceMetrics {
   todaySpent: number;
   todayRemaining: number;
   effectiveDays: number;
+  strategy: DistributionStrategy;
+  effectivePool: number;
 }
 
 /**
- * Buckwheat-style daily pace calculation in integer cents:
- * Splits remaining budget at the start of today evenly across remaining days
- * (treating the final day as 1 day), then tracks today's live headroom.
+ * Buckwheat-style daily pace calculation in integer cents.
+ * Supports:
+ * - 'even': spreads remaining start-of-day pool across remaining effective days.
+ * - 'carry_next_day': tracks fixed baseline daily target + cumulative surplus/deficit.
  */
 export function calculateDailyPace(
   budget: Budget,
@@ -231,25 +285,90 @@ export function calculateDailyPace(
   let priorCents = 0;
 
   for (const t of transactions) {
-    const cents = Math.round((isFinite(t.amount) ? t.amount : 0) * 100);
+    const signedCents = toSignedCents(t);
     if (localDateKey(t.created_at) === todayKey) {
-      todayCents += cents;
+      todayCents += signedCents;
     } else {
-      priorCents += cents;
+      priorCents += signedCents;
     }
   }
 
-  const budgetCents = Math.round((isFinite(budget.amount) ? budget.amount : 0) * 100);
+  const budgetCents = getEffectiveBudgetCents(budget);
   const remainingStartCents = Math.max(0, budgetCents - priorCents);
-  const effectiveDays = Math.max(1, getDaysLeft(budget.endDate));
-  const dailyAllowance = calculateDailyBudget(remainingStartCents / 100, effectiveDays);
-  const dailyAllowanceCents = Math.round(dailyAllowance * 100);
+  const effectiveDays = Math.max(1, getDaysLeft(budget.endDate, today));
+  const strategy: DistributionStrategy = budget.distributionStrategy ?? 'even';
+
+  let dailyAllowanceCents: number;
+  if (strategy === 'carry_next_day') {
+    const totalDays = Math.max(1, diffCalendarDays(budget.startDate, budget.endDate));
+    const elapsedDaysIncludingToday = Math.min(
+      totalDays,
+      Math.max(1, diffCalendarDays(budget.startDate, todayKey) + 1)
+    );
+    const baseDailyCents = Math.round(budgetCents / totalDays);
+    const cumulativeTargetCents =
+      elapsedDaysIncludingToday >= totalDays
+        ? budgetCents
+        : baseDailyCents * elapsedDaysIncludingToday;
+    dailyAllowanceCents = Math.min(
+      remainingStartCents,
+      Math.max(0, cumulativeTargetCents - priorCents)
+    );
+  } else {
+    const dailyAllowance = calculateDailyBudget(remainingStartCents / 100, effectiveDays);
+    dailyAllowanceCents = Math.round(dailyAllowance * 100);
+  }
 
   return {
-    dailyAllowance,
+    dailyAllowance: dailyAllowanceCents / 100,
     todaySpent: todayCents / 100,
     todayRemaining: (dailyAllowanceCents - todayCents) / 100,
     effectiveDays,
+    strategy,
+    effectivePool: budgetCents / 100,
+  };
+}
+
+export interface PeriodFinishSummary {
+  effectivePool: number;
+  grossSpent: number;
+  refundTotal: number;
+  netSpent: number;
+  restAmount: number;
+  restCents: number;
+  daysUsed: number;
+  totalDays: number;
+  dailyAverage: number;
+}
+
+export function computeFinishBudgetSummary(
+  budget: Budget,
+  transactions: Transaction[],
+  asOfDate: Date = new Date()
+): PeriodFinishSummary {
+  const effectivePoolCents = getEffectiveBudgetCents(budget);
+  const grossSpent = getGrossSpentAmount(transactions);
+  const refundTotal = getRefundTotalAmount(transactions);
+  const netSpent = getSpentAmount(transactions);
+  const netSpentCents = Math.round(netSpent * 100);
+  const restCents = effectivePoolCents - netSpentCents;
+  const totalDays = Math.max(1, diffCalendarDays(budget.startDate, budget.endDate));
+  const todayKey = localDateKey(asOfDate);
+  const daysUsed = Math.max(
+    1,
+    Math.min(totalDays, diffCalendarDays(budget.startDate, todayKey) + 1)
+  );
+
+  return {
+    effectivePool: effectivePoolCents / 100,
+    grossSpent,
+    refundTotal,
+    netSpent,
+    restAmount: restCents / 100,
+    restCents,
+    daysUsed,
+    totalDays,
+    dailyAverage: Math.round((Math.max(0, netSpent) / daysUsed) * 100) / 100,
   };
 }
 
@@ -268,7 +387,7 @@ export function getBudgetColor(percentage: number): string {
 // ─── Transaction Grouping — local calendar dates avoid timezone grouping bugs ─
 
 export interface TransactionGroup {
-  date: string;      // YYYY-MM-DD in UTC
+  date: string;
   label: string;
   total: number;
   transactions: Transaction[];
@@ -278,8 +397,6 @@ export function groupTransactionsByDate(transactions: Transaction[]): Transactio
   const groups: Map<string, Transaction[]> = new Map();
 
   for (const t of transactions) {
-    // Group by the *user's local* calendar date so entries logged at 2am
-    // don't land under "Yesterday".
     const key = localDateKey(t.created_at);
     if (!key) continue;
     if (!groups.has(key)) groups.set(key, []);
@@ -289,33 +406,134 @@ export function groupTransactionsByDate(transactions: Transaction[]): Transactio
   return Array.from(groups.entries()).map(([date, txns]) => ({
     date,
     label: getRelativeDate(date),
-    total: getSpentAmount(txns),     // use integer-safe sum
+    total: getSpentAmount(txns),
     transactions: txns,
   }));
 }
 
+// ─── Smart Tag Sorting (Buckwheat v4 style: most-used first) ────────────────
+
+export function sortCategoriesByUsage(
+  categories: Category[],
+  transactions: Transaction[] = []
+): Category[] {
+  const txCounts = new Map<string, number>();
+  for (const t of transactions) {
+    txCounts.set(t.category, (txCounts.get(t.category) ?? 0) + 1);
+  }
+
+  return [...categories]
+    .filter((c) => !c.isArchived)
+    .sort((a, b) => {
+      const scoreA = (a.usageCount ?? 0) + (txCounts.get(a.id) ?? 0) * 2;
+      const scoreB = (b.usageCount ?? 0) + (txCounts.get(b.id) ?? 0) * 2;
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      const timeA = a.lastUsedAt ? Date.parse(a.lastUsedAt) : 0;
+      const timeB = b.lastUsedAt ? Date.parse(b.lastUsedAt) : 0;
+      return timeB - timeA;
+    });
+}
+
+// ─── CSV & JSON Backup Import/Export ─────────────────────────────────────────
+
+export interface ImportedRow {
+  created_at: string;
+  category: string;
+  amount: number;
+  comment: string | null;
+  entryType: 'expense' | 'refund';
+}
+
+export function parseTransactionsCsv(csvText: string): ImportedRow[] {
+  const lines = csvText
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .split('\n')
+    .filter((line) => line.trim().length > 0);
+  if (lines.length < 2) return [];
+
+  const parseLine = (line: string): string[] => {
+    const out: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i += 1;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === ',' && !inQuotes) {
+        out.push(current.trim());
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    out.push(current.trim());
+    return out;
+  };
+
+  const headers = parseLine(lines[0]).map((h) => h.toLowerCase());
+  const dateIdx = headers.findIndex((h) => h.includes('date'));
+  const catIdx = headers.findIndex((h) => h.includes('cat') || h.includes('tag'));
+  const amtIdx = headers.findIndex((h) => h.includes('amount'));
+  const commentIdx = headers.findIndex((h) => h.includes('comment') || h.includes('note'));
+  const typeIdx = headers.findIndex((h) => h.includes('type'));
+
+  if (amtIdx === -1) return [];
+
+  const parsed: ImportedRow[] = [];
+  for (let i = 1; i < lines.length; i += 1) {
+    const cols = parseLine(lines[i]);
+    const rawAmt = Number(cols[amtIdx]?.replace(/[^0-9.-]/g, ''));
+    if (!isFinite(rawAmt) || rawAmt <= 0 || rawAmt > MAX_TRANSACTION_AMOUNT) continue;
+
+    const rawDate = dateIdx >= 0 ? cols[dateIdx] : '';
+    const dt = rawDate ? new Date(rawDate) : new Date();
+    const created_at = isNaN(dt.getTime()) ? new Date().toISOString() : dt.toISOString();
+
+    const rawCat = (catIdx >= 0 ? cols[catIdx] : 'other')
+      .replace(/^'/, '')
+      .trim()
+      .toLowerCase()
+      .slice(0, 50) || 'other';
+
+    const rawComment = commentIdx >= 0 ? cols[commentIdx].replace(/^'/, '').trim().slice(0, 200) : '';
+    const rawType = typeIdx >= 0 ? cols[typeIdx].toLowerCase() : 'expense';
+    const entryType: 'expense' | 'refund' = rawType.includes('refund') ? 'refund' : 'expense';
+
+    parsed.push({
+      created_at,
+      category: rawCat,
+      amount: Math.round(rawAmt * 100) / 100,
+      comment: rawComment || null,
+      entryType,
+    });
+  }
+
+  return parsed;
+}
+
 // ─── Amount Validation ───────────────────────────────────────────────────────
 
-export const MAX_TRANSACTION_AMOUNT = 9_999_999; // ₹9.9M — DB allows DECIMAL(12,2)
+export const MAX_TRANSACTION_AMOUNT = 9_999_999;
 
 export function validateAmount(amount: number): string | null {
   if (!isFinite(amount) || isNaN(amount)) return 'Please enter a valid amount';
   if (amount <= 0) return 'Amount must be greater than zero';
   if (amount > MAX_TRANSACTION_AMOUNT) return `Amount cannot exceed ${MAX_TRANSACTION_AMOUNT.toLocaleString()}`;
-  return null; // valid
+  return null;
 }
 
 // ─── Secure ID Generation ────────────────────────────────────────────────────
 
-/**
- * Generate a cryptographically random ID.
- * Uses crypto.randomUUID() — available in all modern browsers and Node 19+.
- */
 export function generateId(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
     return crypto.randomUUID();
   }
-  // Fallback for very old environments
   return Date.now().toString(36) + Math.random().toString(36).slice(2);
 }
 

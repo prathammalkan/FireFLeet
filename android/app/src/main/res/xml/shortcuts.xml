@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_log"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_quick_log_short"
+        android:shortcutLongLabel="@string/shortcut_quick_log_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.nisflow.firefleet"
+            android:targetClass="com.nisflow.firefleet.MainActivity">
+            <extra android:name="tab" android:value="calculator" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_history"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_history_short"
+        android:shortcutLongLabel="@string/shortcut_history_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.nisflow.firefleet"
+            android:targetClass="com.nisflow.firefleet.MainActivity">
+            <extra android:name="tab" android:value="history" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_analytics"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_analytics_short"
+        android:shortcutLongLabel="@string/shortcut_analytics_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.nisflow.firefleet"
+            android:targetClass="com.nisflow.firefleet.MainActivity">
+            <extra android:name="tab" android:value="analytics" />
+        </intent>
+    </shortcut>
+</shortcuts>

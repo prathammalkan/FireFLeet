@@ -4,9 +4,8 @@ import { useEffect } from 'react';
 import { useStore } from '@/lib/store';
 
 /**
- * Synchronizes the user's persisted theme preference (`dark` | `light`) onto
- * `document.documentElement[data-theme]` so CSS theme rules take effect
- * immediately on load and whenever toggled in Settings.
+ * Synchronizes the user's persisted theme preference (`dark` | `amoled` | `light`)
+ * onto `document.documentElement[data-theme]` so CSS rules take effect immediately.
  */
 export function ThemeSync() {
   const theme = useStore((s) => s.theme);
@@ -14,11 +13,11 @@ export function ThemeSync() {
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = theme;
-    root.style.colorScheme = theme;
+    root.style.colorScheme = theme === 'light' ? 'light' : 'dark';
 
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (meta) {
-      meta.content = theme === 'light' ? '#f8fafc' : '#f97316';
+      meta.content = theme === 'light' ? '#f8fafc' : theme === 'amoled' ? '#000000' : '#f97316';
     }
   }, [theme]);
 

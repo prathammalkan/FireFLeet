@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">FireFleet</string>
+    <string name="widget_description">Live daily safe-to-spend balance and 1-tap expense entry</string>
+    <string name="tile_label">Log Expense</string>
+    <string name="shortcut_quick_log_short">Log</string>
+    <string name="shortcut_quick_log_long">Log Expense</string>
+    <string name="shortcut_history_short">History</string>
+    <string name="shortcut_history_long">View History</string>
+    <string name="shortcut_analytics_short">Charts</string>
+    <string name="shortcut_analytics_long">Spending Analytics</string>
+</resources>

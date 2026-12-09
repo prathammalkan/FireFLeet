@@ -1,0 +1,60 @@
+{
+  "version": "1.0.0",
+  "themes": {
+    "ember_dark": {
+      "bg": "#0A0A0F",
+      "surface": "#13131A",
+      "surfaceVariant": "#1A1A24",
+      "outline": "#1F1F2E",
+      "primary": "#F97316",
+      "primaryVariant": "#EA580C",
+      "onPrimary": "#FFFFFF",
+      "textPrimary": "#FFFFFF",
+      "textSecondary": "#9CA3AF",
+      "safe": "#22C55E",
+      "warning": "#EAB308",
+      "danger": "#EF4444"
+    },
+    "amoled_black": {
+      "bg": "#000000",
+      "surface": "#0B0B10",
+      "surfaceVariant": "#14141D",
+      "outline": "#1F1F2E",
+      "primary": "#F97316",
+      "primaryVariant": "#EA580C",
+      "onPrimary": "#FFFFFF",
+      "textPrimary": "#FFFFFF",
+      "textSecondary": "#9CA3AF",
+      "safe": "#22C55E",
+      "warning": "#EAB308",
+      "danger": "#EF4444"
+    },
+    "clean_light": {
+      "bg": "#F8FAFC",
+      "surface": "#FFFFFF",
+      "surfaceVariant": "#F1F5F9",
+      "outline": "#E2E8F0",
+      "primary": "#EA580C",
+      "primaryVariant": "#C2410C",
+      "onPrimary": "#FFFFFF",
+      "textPrimary": "#0F172A",
+      "textSecondary": "#475569",
+      "safe": "#16A34A",
+      "warning": "#CA8A04",
+      "danger": "#DC2626"
+    }
+  },
+  "materialYou": {
+    "androidDynamicColorMinSdk": 31,
+    "fallbackSeedHex": "#F97316",
+    "semanticStatusColors": {
+      "safe": "#22C55E",
+      "warning": "#EAB308",
+      "danger": "#EF4444"
+    }
+  },
+  "widgetModes": [
+    { "id": "compact_2x1", "minWidthDp": 110, "minHeightDp": 40, "supportsTransparentBg": true },
+    { "id": "pace_4x2", "minWidthDp": 250, "minHeightDp": 110, "supportsTransparentBg": true }
+  ]
+}

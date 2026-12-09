@@ -297,3 +297,33 @@ html[data-theme="light"] .bottom-sheet {
   background-color: #ffffff !important;
   border-color: #e2e8f0 !important;
 }
+
+/* ── AMOLED Pure Black theme overrides ────────────────────────────────── */
+html[data-theme="amoled"],
+html[data-theme="amoled"] body,
+html[data-theme="amoled"] .page-root,
+html[data-theme="amoled"] .page-root-full,
+html[data-theme="amoled"] .nav-bar,
+html[data-theme="amoled"] .sticky-header {
+  background-color: #000000 !important;
+}
+
+html[data-theme="amoled"] .bg-\[\#0a0a0f\] {
+  background-color: #000000 !important;
+}
+
+html[data-theme="amoled"] .bg-\[\#13131a\],
+html[data-theme="amoled"] .bg-\[\#13131a\]\/97 {
+  background-color: #0a0a0f !important;
+}
+
+html[data-theme="amoled"] .bg-\[\#1a1a24\] {
+  background-color: #12121a !important;
+}
+
+/* ── Privacy balance masking ─────────────────────────────────────────── */
+.ff-masked {
+  filter: blur(8px);
+  user-select: none;
+  transition: filter 150ms ease;
+}
