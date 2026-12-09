@@ -1,16 +1,16 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useCallback, useEffect, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronLeft, ChevronRight, Delete } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Delete, Sparkles } from 'lucide-react';
 import { useBudget } from '@/hooks/useBudget';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { RateLimitError } from '@/lib/rateLimit';
-import { cn, formatNumberForCurrency, toDateInputValue } from '@/lib/utils';
-import { type Currency, type PeriodType } from '@/lib/store';
+import { cn, formatCurrency, formatNumberForCurrency, toDateInputValue } from '@/lib/utils';
+import { type Currency, type DistributionStrategy, type PeriodType } from '@/lib/store';
 
-const NUMPAD = ['1','2','3','4','5','6','7','8','9','.','0','⌫'];
+const NUMPAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
 const CURRENCIES: { code: Currency; name: string; symbol: string }[] = [
   { code: 'INR', name: 'Indian Rupee', symbol: '₹' },
   { code: 'USD', name: 'US Dollar', symbol: '$' },
@@ -19,21 +19,31 @@ const CURRENCIES: { code: Currency; name: string; symbol: string }[] = [
   { code: 'JPY', name: 'Japanese Yen', symbol: '¥' },
   { code: 'AUD', name: 'Australian Dollar', symbol: 'A$' },
   { code: 'CAD', name: 'Canadian Dollar', symbol: 'C$' },
+  { code: 'CHF', name: 'Swiss Franc', symbol: 'CHF' },
+  { code: 'SGD', name: 'Singapore Dollar', symbol: 'S$' },
+  { code: 'AED', name: 'UAE Dirham', symbol: 'د.إ' },
 ];
 const PERIODS: { type: PeriodType; label: string; desc: string }[] = [
-  { type: 'weekly', label: 'Weekly', desc: 'Resets every 7 days' },
-  { type: 'monthly', label: 'Monthly', desc: 'Resets every month' },
-  { type: 'custom', label: 'Custom', desc: 'Choose your own end date' },
+  { type: 'weekly', label: 'Weekly', desc: '7-day spending cycle' },
+  { type: 'monthly', label: 'Monthly', desc: '1-month spending cycle' },
+  { type: 'custom', label: 'Custom / Trip', desc: 'Choose your own end date' },
 ];
 type Step = 'amount' | 'currency' | 'period';
 const STEPS: Step[] = ['amount', 'currency', 'period'];
 
-export function BudgetSetup() {
-  const { user, loading: authLoading } = useRequireAuth();
+function BudgetSetupInner() {
+  const { loading: authLoading, hasAccess } = useRequireAuth();
+  const searchParams = useSearchParams();
+  const rawCarryCents = Number(searchParams?.get('carryover') ?? '0');
+  const initialCarryOverCents =
+    Number.isFinite(rawCarryCents) && rawCarryCents > 0 ? Math.round(rawCarryCents) : 0;
+
   const [step, setStep] = useState<Step>('amount');
   const [display, setDisplay] = useState('0');
   const [currency, setCurrency] = useState<Currency>('INR');
   const [period, setPeriod] = useState<PeriodType>('monthly');
+  const [strategy, setStrategy] = useState<DistributionStrategy>('even');
+  const [includeCarryOver, setIncludeCarryOver] = useState(initialCarryOverCents > 0);
   const [customEndDate, setCustomEndDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 14);
@@ -78,10 +88,10 @@ export function BudgetSetup() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [step, display, handleKey]);
 
-  if (authLoading || !user) {
+  if (authLoading || !hasAccess) {
     return (
       <div
-        className="page-root flex flex-col px-5"
+        className="page-root-full flex flex-col px-5"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 32px)' }}
       >
         <div className="flex gap-2 mb-6">
@@ -92,11 +102,6 @@ export function BudgetSetup() {
         <div className="skeleton w-48 h-8 mb-2" />
         <div className="skeleton w-64 h-4 mb-8" />
         <div className="skeleton w-40 h-16 mx-auto my-6" />
-        <div className="grid grid-cols-3 gap-2.5">
-          {Array.from({ length: 12 }).map((_, i) => (
-            <div key={i} className="skeleton h-16 rounded-2xl" />
-          ))}
-        </div>
       </div>
     );
   }
@@ -108,10 +113,18 @@ export function BudgetSetup() {
     if (loading) return;
     const amount = parseFloat(display);
 
-    // DAT-03 FIX: Exhaustive client-side validation
-    if (!isFinite(amount) || isNaN(amount)) { setError('Please enter a valid amount.'); return; }
-    if (amount <= 0) { setError('Budget must be greater than zero.'); return; }
-    if (amount > 9_999_999) { setError(`Budget cannot exceed ${sym}9,999,999.`); return; }
+    if (!isFinite(amount) || isNaN(amount)) {
+      setError('Please enter a valid amount.');
+      return;
+    }
+    if (amount <= 0) {
+      setError('Budget must be greater than zero.');
+      return;
+    }
+    if (amount > 9_999_999) {
+      setError(`Budget cannot exceed ${sym}9,999,999.`);
+      return;
+    }
 
     const now = new Date();
     const startDate = toDateInputValue(now);
@@ -133,11 +146,14 @@ export function BudgetSetup() {
     setError('');
     try {
       await createBudget({
-        amount: Math.round(amount * 100) / 100, // normalize to 2dp
+        amount: Math.round(amount * 100) / 100,
         currency,
         periodType: period,
         startDate,
         endDate: endDateStr,
+        distributionStrategy: strategy,
+        carryOverCents: includeCarryOver ? initialCarryOverCents : 0,
+        autoAddRest: true,
       });
       router.replace('/');
     } catch (err: unknown) {
@@ -159,7 +175,6 @@ export function BudgetSetup() {
       className="page-root-full flex flex-col px-5"
       style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 32px)' }}
     >
-      {/* Progress */}
       <div className="flex items-center gap-3 mb-6">
         {stepIndex > 0 && (
           <button
@@ -185,7 +200,26 @@ export function BudgetSetup() {
         </div>
       </div>
 
-      {/* Title */}
+      {initialCarryOverCents > 0 && (
+        <label className="mb-4 p-3.5 rounded-2xl bg-[#22c55e]/10 border border-[#22c55e]/30 flex items-center justify-between gap-3 cursor-pointer">
+          <div className="flex items-center gap-2.5">
+            <Sparkles className="w-4 h-4 text-[#22c55e] shrink-0" />
+            <div>
+              <p className="text-xs font-bold text-white">
+                Add {formatCurrency(initialCarryOverCents / 100, currency)} leftover rest?
+              </p>
+              <p className="text-[11px] text-[#9ca3af]">Carried from your finished cycle</p>
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={includeCarryOver}
+            onChange={(e) => setIncludeCarryOver(e.target.checked)}
+            className="w-5 h-5 accent-[#22c55e]"
+          />
+        </label>
+      )}
+
       <AnimatePresence mode="wait">
         <motion.div
           key={step}
@@ -193,22 +227,21 @@ export function BudgetSetup() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.2 }}
-          className="mb-6"
+          className="mb-5"
         >
           <h1 className="text-2xl font-black text-white">
             {step === 'amount' && 'Set your budget'}
             {step === 'currency' && 'Choose currency'}
-            {step === 'period' && 'Budget period'}
+            {step === 'period' && 'Cycle & pace mode'}
           </h1>
           <p className="text-[#9ca3af] mt-1 text-sm">
-            {step === 'amount' && 'How much do you want to spend?'}
-            {step === 'currency' && 'Which currency do you use?'}
-            {step === 'period' && 'How often should it reset?'}
+            {step === 'amount' && 'How much do you plan to spend this cycle?'}
+            {step === 'currency' && 'Select your primary wallet currency'}
+            {step === 'period' && 'Pick cycle length and how surplus behaves'}
           </p>
         </motion.div>
       </AnimatePresence>
 
-      {/* Step content */}
       <div className="flex-1 overflow-y-auto no-scrollbar">
         <AnimatePresence mode="wait">
           {step === 'amount' && (
@@ -219,9 +252,10 @@ export function BudgetSetup() {
               exit={{ opacity: 0, x: -30 }}
               transition={{ duration: 0.2 }}
             >
-              <div className="text-center py-6">
+              <div className="text-center py-5">
                 <p className="text-5xl font-black text-white">
-                  {sym}{formatNumberForCurrency(amount, currency)}
+                  {sym}
+                  {formatNumberForCurrency(amount, currency)}
                 </p>
               </div>
               <div className="grid grid-cols-3 gap-2.5">
@@ -231,15 +265,13 @@ export function BudgetSetup() {
                     key={key}
                     onClick={() => handleKey(key)}
                     aria-label={key === '⌫' ? 'Backspace' : key}
-                    className="h-16 rounded-2xl bg-[#13131a] border border-[#1f1f2e] text-xl font-semibold text-white flex items-center justify-center numpad-key active:bg-[#f97316]/12 active:scale-[0.93] transition-all duration-75"
+                    className="h-15 rounded-2xl bg-[#13131a] border border-[#1f1f2e] text-xl font-semibold text-white flex items-center justify-center numpad-key active:bg-[#f97316]/12 active:scale-[0.93] transition-all duration-75"
                   >
                     {key === '⌫' ? <Delete className="w-5 h-5 text-[#f97316]" /> : key}
                   </button>
                 ))}
               </div>
-              {error && (
-                <p className="text-[#ef4444] text-sm text-center mt-2">{error}</p>
-              )}
+              {error && <p className="text-[#ef4444] text-sm text-center mt-2">{error}</p>}
             </motion.div>
           )}
 
@@ -250,7 +282,7 @@ export function BudgetSetup() {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -30 }}
               transition={{ duration: 0.2 }}
-              className="flex flex-col gap-3"
+              className="flex flex-col gap-2.5 pb-4"
             >
               {CURRENCIES.map((c) => (
                 <button
@@ -258,18 +290,21 @@ export function BudgetSetup() {
                   key={c.code}
                   onClick={() => setCurrency(c.code)}
                   className={cn(
-                    'flex items-center justify-between p-4 rounded-2xl border transition-colors duration-150',
+                    'flex items-center justify-between p-3.5 rounded-2xl border transition-colors duration-150',
                     currency === c.code
                       ? 'bg-[#f97316]/10 border-[#f97316]/40'
-                      : 'bg-[#13131a] border-[#1f1f2e] active:bg-[#1a1a24]',
+                      : 'bg-[#13131a] border-[#1f1f2e] active:bg-[#1a1a24]'
                   )}
                 >
                   <div className="flex items-center gap-3">
-                    <span className="text-2xl font-bold" style={{ color: currency === c.code ? '#f97316' : '#fff' }}>
+                    <span
+                      className="text-xl font-bold w-9 text-center"
+                      style={{ color: currency === c.code ? '#f97316' : '#fff' }}
+                    >
                       {c.symbol}
                     </span>
                     <div className="text-left">
-                      <p className="font-semibold text-white">{c.code}</p>
+                      <p className="font-semibold text-white text-sm">{c.code}</p>
                       <p className="text-xs text-[#9ca3af]">{c.name}</p>
                     </div>
                   </div>
@@ -290,7 +325,7 @@ export function BudgetSetup() {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -30 }}
               transition={{ duration: 0.2 }}
-              className="flex flex-col gap-3"
+              className="flex flex-col gap-3 pb-4"
             >
               {PERIODS.map((p) => (
                 <button
@@ -298,15 +333,15 @@ export function BudgetSetup() {
                   key={p.type}
                   onClick={() => setPeriod(p.type)}
                   className={cn(
-                    'flex items-center justify-between p-5 rounded-2xl border transition-colors duration-150',
+                    'flex items-center justify-between p-4 rounded-2xl border transition-colors duration-150',
                     period === p.type
                       ? 'bg-[#f97316]/10 border-[#f97316]/40'
-                      : 'bg-[#13131a] border-[#1f1f2e] active:bg-[#1a1a24]',
+                      : 'bg-[#13131a] border-[#1f1f2e] active:bg-[#1a1a24]'
                   )}
                 >
                   <div className="text-left">
-                    <p className="font-bold text-white text-lg">{p.label}</p>
-                    <p className="text-sm text-[#9ca3af]">{p.desc}</p>
+                    <p className="font-bold text-white text-base">{p.label}</p>
+                    <p className="text-xs text-[#9ca3af]">{p.desc}</p>
                   </div>
                   {period === p.type && (
                     <div className="w-6 h-6 rounded-full bg-[#f97316] flex items-center justify-center">
@@ -318,7 +353,10 @@ export function BudgetSetup() {
 
               {period === 'custom' && (
                 <div className="bg-[#13131a] border border-[#1f1f2e] rounded-2xl p-4 mt-1">
-                  <label htmlFor="custom-end-date" className="block text-xs font-bold text-[#9ca3af] uppercase tracking-wider mb-2">
+                  <label
+                    htmlFor="custom-end-date"
+                    className="block text-xs font-bold text-[#9ca3af] uppercase tracking-wider mb-2"
+                  >
                     End Date
                   </label>
                   <input
@@ -333,16 +371,47 @@ export function BudgetSetup() {
                 </div>
               )}
 
+              <div className="pt-2">
+                <p className="text-[10px] font-bold text-[#9ca3af] uppercase tracking-widest mb-2">
+                  Surplus &amp; Overspend Mode
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { id: 'even' as const, label: 'Even Spread', desc: 'Buckwheat classic' },
+                    { id: 'carry_next_day' as const, label: 'Carry Tomorrow', desc: 'Fixed daily target' },
+                  ].map((sOpt) => (
+                    <button
+                      key={sOpt.id}
+                      type="button"
+                      onClick={() => setStrategy(sOpt.id)}
+                      className={cn(
+                        'p-3 rounded-2xl border text-left',
+                        strategy === sOpt.id
+                          ? 'bg-[#f97316]/12 border-[#f97316]/40'
+                          : 'bg-[#13131a] border-[#1f1f2e]'
+                      )}
+                    >
+                      <p className="text-xs font-bold text-white">{sOpt.label}</p>
+                      <p className="text-[11px] text-[#9ca3af]">{sOpt.desc}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {error && (
-                <p role="alert" className="text-[#ef4444] text-sm text-center mt-2">{error}</p>
+                <p role="alert" className="text-[#ef4444] text-sm text-center mt-2">
+                  {error}
+                </p>
               )}
             </motion.div>
           )}
         </AnimatePresence>
       </div>
 
-      {/* CTA */}
-      <div className="py-6" style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom, 24px))' }}>
+      <div
+        className="py-5"
+        style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom, 24px))' }}
+      >
         <button
           type="button"
           disabled={(step === 'amount' && amount <= 0) || loading}
@@ -358,5 +427,19 @@ export function BudgetSetup() {
         </button>
       </div>
     </div>
+  );
+}
+
+export function BudgetSetup() {
+  return (
+    <Suspense
+      fallback={
+        <div className="page-root-full flex items-center justify-center">
+          <div className="w-10 h-10 rounded-full border-2 border-[#f97316] border-t-transparent animate-spin-slow" />
+        </div>
+      }
+    >
+      <BudgetSetupInner />
+    </Suspense>
   );
 }

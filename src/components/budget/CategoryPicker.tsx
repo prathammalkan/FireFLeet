@@ -1,50 +1,48 @@
 'use client';
 
 import { memo } from 'react';
-import { cn } from '@/lib/utils';
+import { Plus } from 'lucide-react';
+import { DEFAULT_CATEGORIES, useStore, type Category } from '@/lib/store';
+import { cn, sortCategoriesByUsage } from '@/lib/utils';
 
-export const CATEGORIES = [
-  { id: 'food',          name: 'Food',          emoji: '🍔', color: '#f97316' },
-  { id: 'transport',     name: 'Transport',     emoji: '🚗', color: '#3b82f6' },
-  { id: 'shopping',      name: 'Shopping',      emoji: '🛍️', color: '#a855f7' },
-  { id: 'entertainment', name: 'Entertainment', emoji: '🎬', color: '#ec4899' },
-  { id: 'health',        name: 'Health',        emoji: '💊', color: '#22c55e' },
-  { id: 'bills',         name: 'Bills',         emoji: '🧾', color: '#eab308' },
-  { id: 'travel',        name: 'Travel',        emoji: '✈️', color: '#06b6d4' },
-  { id: 'education',     name: 'Education',     emoji: '📚', color: '#8b5cf6' },
-  { id: 'other',         name: 'Other',         emoji: '💸', color: '#9ca3af' },
-] as const;
+export const CATEGORIES = DEFAULT_CATEGORIES;
 
-export type CategoryId = (typeof CATEGORIES)[number]['id'];
+export type CategoryId = (typeof DEFAULT_CATEGORIES)[number]['id'];
 
 interface CategoryPickerProps {
   selected: string;
   onSelect: (id: string) => void;
+  onCreateTag?: () => void;
+  compact?: boolean;
 }
 
-// memo: only re-renders when selected or onSelect changes
 export const CategoryPicker = memo(function CategoryPicker({
   selected,
   onSelect,
+  onCreateTag,
+  compact = false,
 }: CategoryPickerProps) {
+  const categories = useStore((s) => s.categories);
+  const transactions = useStore((s) => s.transactions);
+  const sorted = sortCategoriesByUsage(categories, transactions);
+
   return (
-    <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
-      {CATEGORIES.map((cat) => {
-        const isSelected = selected === cat.id;
+    <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+      {sorted.map((cat) => {
+        const isSelected = selected === cat.id || selected === cat.slug;
         return (
-          // Pure button — no motion overhead for 9 buttons tapped once
           <button
             key={cat.id}
             type="button"
             onClick={() => onSelect(cat.id)}
             aria-pressed={isSelected}
-            className="flex flex-col items-center gap-1.5 shrink-0 active:scale-90 transition-transform duration-100"
+            className="flex flex-col items-center gap-1 shrink-0 active:scale-90 transition-transform duration-100"
           >
             <div
               className={cn(
-                'relative w-14 h-14 rounded-2xl flex items-center justify-center text-2xl',
-                'transition-all duration-200',
-                !isSelected && 'bg-[#1a1a24] border border-[#1f1f2e]',
+                'relative rounded-2xl flex items-center justify-center transition-all duration-150',
+                compact ? 'w-11 h-11 text-xl' : 'w-14 h-14 text-2xl',
+                !isSelected && 'bg-[#1a1a24] border border-[#1f1f2e]'
               )}
               style={
                 isSelected
@@ -68,8 +66,8 @@ export const CategoryPicker = memo(function CategoryPicker({
             </div>
             <span
               className={cn(
-                'text-[11px] font-medium transition-colors duration-150',
-                isSelected ? 'text-white' : 'text-[#9ca3af]',
+                'text-[11px] font-medium transition-colors duration-150 max-w-[64px] truncate',
+                isSelected ? 'text-white' : 'text-[#9ca3af]'
               )}
             >
               {cat.name}
@@ -77,10 +75,34 @@ export const CategoryPicker = memo(function CategoryPicker({
           </button>
         );
       })}
+
+      {onCreateTag && (
+        <button
+          type="button"
+          onClick={onCreateTag}
+          aria-label="Create custom tag"
+          className="flex flex-col items-center gap-1 shrink-0 active:scale-90 transition-transform duration-100"
+        >
+          <div
+            className={cn(
+              'rounded-2xl flex items-center justify-center bg-[#1a1a24] border border-dashed border-[#3b3b52] text-[#9ca3af]',
+              compact ? 'w-11 h-11' : 'w-14 h-14'
+            )}
+          >
+            <Plus className="w-5 h-5" />
+          </div>
+          <span className="text-[11px] font-medium text-[#9ca3af]">New Tag</span>
+        </button>
+      )}
     </div>
   );
 });
 
-export function getCategoryById(id: string) {
-  return CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[CATEGORIES.length - 1];
+export function getCategoryById(id: string, customCategories?: Category[]): Category {
+  const list = customCategories ?? useStore.getState().categories;
+  return (
+    list.find((c) => c.id === id || c.slug === id) ??
+    DEFAULT_CATEGORIES.find((c) => c.id === id) ??
+    DEFAULT_CATEGORIES[DEFAULT_CATEGORIES.length - 1]
+  );
 }

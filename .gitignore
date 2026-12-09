@@ -50,3 +50,11 @@ opencode.jsonc
 
 # supabase local temp files
 supabase/.temp/
+
+# android build artifacts & local properties
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/*.keystore
+android/*.jks

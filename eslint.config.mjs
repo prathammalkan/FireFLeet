@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Third-party skills installed by npx skills:
     ".agents/**",
+    // Native Android Kotlin/Gradle project:
+    "android/**",
   ]),
 ]);
 

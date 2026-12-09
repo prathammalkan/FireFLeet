@@ -5,27 +5,38 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
 [![Security Policy](https://img.shields.io/badge/Security-Policy-green.svg?style=flat-square)](./SECURITY.md)
 
-> A personal wealth & budget Progressive Web App built with Next.js 16, React 19, TypeScript, Zustand, Recharts, and Supabase PostgreSQL (`66` automated Jest tests across `9` suites).
+> A Buckwheat-grade, offline-first daily safe-to-spend budget app for **Native Android (Kotlin + Jetpack Compose + Glance Widgets)** and **Next.js 16 Web PWA** backed by optional **Supabase PostgreSQL** cloud sync (`86` Jest tests across `11` suites + Android JUnit parity suite).
 
 **Live Production:** https://fire-f-leet.vercel.app
 
-## Architecture & Security Highlights
+## Motive & End-to-End Workflows
 
-* **Strict Multi-Tenant Isolation:** Row-Level Security (`auth.uid()`) across `budgets`, `transactions`, and `categories` backed by fail-closed database security migrations.
-* **PWA Offline Resilience & Caching:** Installable service worker, deterministic cache invalidation, and rate-limited API boundaries.
-* **Security & Privacy Controls:** Safe redirect host validation, strict HTTP security headers, and DPDP self-service account deletion/data-reset flows.
-* **Verified Release Gate:** Branch-protected `main` enforcing ESLint, TypeScript type checking, `66` Jest unit/isolation tests, and `next build` on every PR.
+Traditional expense trackers force users through multi-field forms just to log a small cash or UPI spend, causing abandonment. **FireFleet** eliminates logging friction with an instant calculator-first daily safe-to-spend engine running identically across **Native Android** (`Kotlin` + `Jetpack Compose` + `SQLite WAL`) and **Web PWA** (`Next.js 16` + `IndexedDB`/`localVault`), syncing idempotently via `client_tx_id` to **Supabase PostgreSQL**.
+
+### Core Use Cases & Procedures
+1. **Zero-Friction Daily Capture:** Enter amounts directly on the arithmetic home keypad (`CalculatorHome` / Android Compose screen), see real-time safe-to-spend recalculation in minor units (`shared/firefleet-spec/math-vectors.json`), pick presets/custom tags, or undo within 5 seconds.
+2. **Offline-First Cloud Sync (`syncQueue.ts` / `WorkManager`):** Actions persist locally first (Guest Mode or offline) and replay idempotently using `client_tx_id` when online; `pendingDeletes.ts` guards against deleted items reappearing.
+3. **Flexible Budget Lifecycle:** Modify active budget amounts or cycle end dates without losing transaction logs, switch between **Even Spread** and **Carry Tomorrow**, or close a period early.
+4. **Hardened Data & Migration Governance:** `supabase/migrations/001`–`004` enforce `auth.uid()` RLS, fail-closed privilege checks, `ON DELETE CASCADE` cleanup, and DPDP account deletion (`/api/account/delete`).
+
+## Buckwheat-Parity & Android Features
+
+* **Calculator-First Daily Engine:** Arithmetic keypad (`+`, `-`, `×`, `÷`) right on the home screen with live daily safe-to-spend impact preview, integer minor-unit math (`shared/firefleet-spec/math-vectors.json`), and zero-login offline Guest Mode.
+* **Smart Tags, Presets & Refunds:** Most-used tags sorted first, custom emoji/color tags, 1-tap quick presets, tap-to-edit transactions, 5-second undo delete, and dedicated **Refund / Credit** entries.
+* **Period Lifecycle & Rest Carry-Over:** Mid-cycle budget & end-date editing without wiping history, choice of **Even Spread** vs. **Carry Tomorrow** distribution strategies, **Finish Budget Early** summary, and leftover rest carry-over.
+* **Native Android Easy Access (`com.nisflow.firefleet`):** Material You dynamic colors (`Ember Dark`, `AMOLED`, `Light`, `Material You`), resizable **Jetpack Glance Home Screen Widgets** (with transparent wallpaper option), **Quick Settings Tile**, **Launcher App Shortcuts**, **Biometric App Lock (`BiometricPrompt`)**, and Android Recents privacy mask (`FLAG_SECURE`).
+* **Portability & Multi-Tenant Security:** Formula-safe CSV export/import, full JSON backup/restore, `auth.uid()` RLS across `budgets`, `transactions`, and `categories`, offline sync outbox with `client_tx_id` idempotency, and DPDP self-service account deletion.
 
 | Layer | Technology |
 | :--- | :--- |
-| Framework | Next.js 16 · React 19 · TypeScript 5 |
-| State & UI | Zustand · Tailwind CSS v4 · Recharts |
-| Database & Auth | Supabase PostgreSQL (RLS + Auth Migrations) |
-| Verification | Jest (`66` tests / `9` suites) · GitHub Actions CI |
+| Native Android App | Kotlin 2.3.20 · Jetpack Compose (BOM 2026.03.01) · Material You · Glance Widgets · SQLite WAL · WorkManager · BiometricPrompt |
+| Web / PWA | Next.js 16 · React 19 · TypeScript 5 · Zustand · Tailwind CSS v4 · Recharts |
+| Cloud Sync & Auth | Supabase PostgreSQL (RLS + Migrations `001`–`004`) |
+| Verification | Jest (`86` tests / `11` suites) · Android JUnit (`4` parity vectors) · R8 Release Bundle · GitHub Actions CI |
 
 ## Local development
 
-Use Node.js 24.x (the Vercel project runtime) and npm:
+### Web / PWA (Node.js 24.x)
 
 ```bash
 npm ci
@@ -38,7 +49,7 @@ Copy `.env.example` to `.env.local` and provide:
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — the Supabase publishable/anon key. Never use a service-role key in the browser.
 - `NEXT_PUBLIC_APP_URL` — the canonical app URL used for auth redirects.
 
-Run the release checks:
+Run the web verification checks:
 
 ```bash
 npm run lint
@@ -47,25 +58,20 @@ npm test
 npm run build
 ```
 
-The build can compile without local Supabase credentials, but authentication and data workflows require valid project configuration.
+### Native Android (`android/`, JDK 17/21, Android SDK)
+
+```bash
+cd android
+./gradlew testDebugUnitTest assembleDebug bundleRelease
+```
+
+Outputs:
+- Debug APK: `android/app/build/outputs/apk/debug/app-debug.apk`
+- Play-ready R8-minified AAB: `android/app/build/outputs/bundle/release/app-release.aab`
 
 ## Database migrations
 
-`supabase/migrations/001_initial_schema.sql` defines the budgets, transactions, and categories tables, constraints, indexes, triggers, and RLS policies. `supabase/migrations/002_security_remediation.sql` is a separate upgrade for an existing schema: it fails closed when required objects, policies, event triggers, privileges, or data invariants differ from the expected model. `supabase/migrations/003_budget_delete_semantics.sql` repairs the known `transactions.budget_id` foreign-key drift from `ON DELETE SET NULL` to the repository's intended `ON DELETE CASCADE`; this matches the Settings reset-data contract and must be tested against a disposable database first. Review all files against the intended Supabase project before applying them. Apply migrations through the Supabase SQL editor or the approved Supabase migration workflow; do not reset or run destructive SQL against production as a shortcut.
-
-PostgreSQL schema-specific default privileges cannot revoke a grant inherited from a global default privilege. Migration 002 stops if a global table default grants `PUBLIC`, `anon`, or `authenticated`, because that grant affects every schema and requires a separately reviewed owner-level change. It revokes unsafe `public`-schema defaults for `postgres` when run with the necessary authority. If `supabase_admin` retains unsafe `public`-schema defaults and the migration role cannot alter them, migration 002 emits a notice rather than changing managed-role permissions or granting role membership. In that case, do not create FireFLeet application objects as `supabase_admin`; review the managed defaults separately with the Supabase project administrator or support. These defaults affect future objects created by that role, not the grants on existing FireFLeet tables.
-
-Every user-owned table must retain RLS and policies that scope rows to `auth.uid()`.
-
-### Migration recovery
-
-Migration files are not evidence that a database change was applied. Record the live migration history before and after applying migrations 002 and 003. Run both only after disposable-database verification and a reviewed production snapshot. If a migration fails before commit, roll back the migration transaction; neither file deletes or rewrites existing rows. Migration 003 changes future budget deletion to intentional cascade behavior, so do not blindly reverse it after application—restore the prior foreign key only through an owner-reviewed forward change that matches the application version. If the application deployment must be reverted, restore the previous Vercel deployment first and keep database changes compatible; do not reverse database migrations as an application rollback shortcut.
-
-## Deployment
-
-Vercel is configured to run `npm install` and `next build`. Configure the three environment variables above in the Vercel Production environment, verify the build, and smoke-test the deployed URL before release. Production deployment is performed through the repository's established Vercel integration.
-
-GitHub Actions runs lint, type checking, tests, and the production build on pushes and pull requests. Protect `main` and require this workflow before merging.
+`supabase/migrations/001_initial_schema.sql` defines the base `budgets`, `transactions`, and `categories` tables, constraints, indexes, triggers, and RLS policies. `supabase/migrations/002_security_remediation.sql` hardens existing databases fail-closed. `supabase/migrations/003_budget_delete_semantics.sql` repairs `transactions.budget_id` cascade semantics. `supabase/migrations/004_buckwheat_parity_schema.sql` adds budget lifecycle columns (`status`, `finished_at`, `distribution_strategy`, `carryover_cents`, `auto_add_rest`), `transactions` refund & offline idempotency (`entry_type`, `client_tx_id`), and `categories` smart-tag sorting fields (`slug`, `usage_count`, `last_used_at`, `is_archived`) with expanded currency support. Review and test all migrations against a disposable database before applying to production.
 
 ## Security & License
 

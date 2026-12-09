@@ -2,19 +2,23 @@
 
 import { useState, useCallback, useEffect, useRef, Suspense } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Plus, Flame } from 'lucide-react';
+import { Plus, Flame, CloudOff, CloudUpload } from 'lucide-react';
 import { BudgetDisplay } from '@/components/budget/BudgetDisplay';
+import { CalculatorHome } from '@/components/budget/CalculatorHome';
 import { TransactionItem } from '@/components/budget/TransactionItem';
 import { AddExpenseSheet } from '@/components/budget/AddExpenseSheet';
 import { AddToBudgetSheet } from '@/components/budget/AddToBudgetSheet';
+import { EditTransactionSheet } from '@/components/budget/EditTransactionSheet';
+import { BudgetLifecycleSheet } from '@/components/budget/BudgetLifecycleSheet';
 import { Navigation } from '@/components/ui/Navigation';
 import { OfflineBanner } from '@/components/pwa/OfflineBanner';
 import { UndoToast } from '@/components/ui/UndoToast';
-import { useStore } from '@/lib/store';
+import { useStore, type Transaction } from '@/lib/store';
 import { groupTransactionsByDate, formatCurrency } from '@/lib/utils';
 import { useTransactions } from '@/hooks/useTransactions';
 import { useBudget } from '@/hooks/useBudget';
 import { useAuth } from '@/hooks/useAuth';
+import { useCategories } from '@/hooks/useCategories';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -34,24 +38,34 @@ function getGreeting() {
 function SearchParamsHandler({ onAddAction }: { onAddAction: () => void }) {
   const searchParams = useSearchParams();
   const budget = useStore((s) => s.budget);
+  const homeLayout = useStore((s) => s.homeLayout);
   useEffect(() => {
-    if (searchParams?.get('action') === 'add' && budget) {
+    if (searchParams?.get('action') === 'add' && budget && homeLayout === 'dashboard') {
       onAddAction();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [budget?.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [budget?.id, homeLayout]);
   return null;
 }
 
 function HomeContent() {
   const [showAdd, setShowAdd] = useState(false);
   const [showTopUp, setShowTopUp] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<{ id: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const [showLifecycle, setShowLifecycle] = useState(false);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
   const router = useRouter();
 
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, isGuest, hasAccess } = useAuth();
+  useCategories();
   const budget = useStore((s) => s.budget);
   const transactions = useStore((s) => s.transactions);
+  const homeLayout = useStore((s) => s.homeLayout);
+  const pendingSyncCount = useStore((s) => s.pendingSyncCount);
+
   const {
     fetchTransactions,
     deleteTransaction,
@@ -70,25 +84,23 @@ function HomeContent() {
       try {
         const registration = await navigator.serviceWorker.getRegistration('/sw.js');
         if (registration) {
-          // Check for a new immutable asset cache version on every app visit.
           await registration.update();
         } else {
           await navigator.serviceWorker.register('/sw.js');
         }
       } catch {
-        // PWA support is progressive; the app remains usable without a worker.
+        // PWA support is progressive
       }
     })();
   }, []);
 
-  // Auth redirect (uses ?reauth=1 so proxy never bounces on stale cookies)
   useEffect(() => {
     if (authLoading) return;
-    if (!user) {
+    if (!hasAccess) {
       const onboarded = localStorage.getItem('ff-onboarded');
       router.replace(onboarded ? '/auth?reauth=1' : '/onboarding');
     }
-  }, [user, authLoading, router]);
+  }, [hasAccess, authLoading, router]);
 
   const openAdd = useCallback(() => {
     navigator?.vibrate?.(8);
@@ -97,6 +109,8 @@ function HomeContent() {
   const closeAdd = useCallback(() => setShowAdd(false), []);
   const openTopUp = useCallback(() => setShowTopUp(true), []);
   const closeTopUp = useCallback(() => setShowTopUp(false), []);
+  const openLifecycle = useCallback(() => setShowLifecycle(true), []);
+  const closeLifecycle = useCallback(() => setShowLifecycle(false), []);
 
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -105,14 +119,19 @@ function HomeContent() {
     };
   }, []);
 
-  const handleDelete = useCallback((id: string) => {
-    navigator?.vibrate?.(10);
-    deleteTransaction(id);
-    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-    const timer = setTimeout(() => { setPendingDelete(null); }, 5000);
-    undoTimerRef.current = timer;
-    setPendingDelete({ id, timer });
-  }, [deleteTransaction]);
+  const handleDelete = useCallback(
+    (id: string) => {
+      navigator?.vibrate?.(10);
+      deleteTransaction(id);
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+      const timer = setTimeout(() => {
+        setPendingDelete(null);
+      }, 5000);
+      undoTimerRef.current = timer;
+      setPendingDelete({ id, timer });
+    },
+    [deleteTransaction]
+  );
 
   const handleUndo = useCallback(() => {
     if (pendingDelete) {
@@ -122,10 +141,11 @@ function HomeContent() {
     }
   }, [pendingDelete, restoreTransaction]);
 
-  const dismissUndo = useCallback(() => { setPendingDelete(null); }, []);
+  const dismissUndo = useCallback(() => {
+    setPendingDelete(null);
+  }, []);
 
-  // Loading skeleton
-  if (authLoading || !user) {
+  if (authLoading || !hasAccess) {
     return (
       <div className="page-root">
         <div
@@ -139,26 +159,17 @@ function HomeContent() {
           <div className="skeleton w-11 h-11 rounded-2xl" />
         </div>
         <div className="px-5 pt-5 pb-3">
-          <div className="text-center mb-4">
-            <div className="skeleton w-16 h-3 mx-auto mb-2" />
-            <div className="skeleton w-48 h-14 mx-auto mb-2" />
-            <div className="skeleton w-32 h-4 mx-auto" />
-          </div>
-          <div className="skeleton w-full h-2.5 rounded-full mb-3" />
-          <div className="skeleton w-full h-16 rounded-2xl" />
-        </div>
-        <div className="px-5 mt-1 flex flex-col gap-2">
-          <div className="skeleton w-24 h-4 mb-1" />
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="skeleton w-full h-[72px] rounded-2xl" />
-          ))}
+          <div className="skeleton w-full h-44 rounded-3xl mb-3" />
+          <div className="skeleton w-full h-56 rounded-3xl" />
         </div>
       </div>
     );
   }
 
   const recentGroups = groupTransactionsByDate(transactions).slice(0, 3);
-  const displayName = (user.email?.split('@')[0] ?? 'there').slice(0, 18);
+  const displayName = user
+    ? (user.email?.split('@')[0] ?? 'there').slice(0, 18)
+    : 'Offline Wallet';
   const navBottomPx = 'calc(64px + env(safe-area-inset-bottom, 0px))';
 
   return (
@@ -172,93 +183,117 @@ function HomeContent() {
       {/* Header */}
       <div
         className="px-5 flex items-center justify-between"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 14px)' }}
       >
         <div>
-          <p className="text-[#9ca3af] text-sm leading-none mb-0.5">Good {getGreeting()},</p>
-          <h1 className="text-2xl font-black text-white capitalize leading-none">{displayName}</h1>
+          <p className="text-[#9ca3af] text-xs leading-none mb-0.5">Good {getGreeting()},</p>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-black text-white capitalize leading-none">
+              {displayName}
+            </h1>
+            {isGuest && (
+              <Link
+                href="/auth?sync=1"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#13131a] border border-[#1f1f2e] text-[10px] font-bold text-[#9ca3af]"
+              >
+                <CloudOff className="w-3 h-3 text-[#f97316]" />
+                Local
+              </Link>
+            )}
+            {pendingSyncCount > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#eab308]/15 border border-[#eab308]/30 text-[10px] font-bold text-[#eab308]">
+                <CloudUpload className="w-3 h-3" />
+                {pendingSyncCount} queued
+              </span>
+            )}
+          </div>
         </div>
-        <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#f97316] to-[#ea580c] flex items-center justify-center shadow-lg shadow-orange-500/20">
-          <Flame className="w-6 h-6 text-white" />
+        <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#f97316] to-[#ea580c] flex items-center justify-center shadow-lg shadow-orange-500/20">
+          <Flame className="w-5 h-5 text-white" />
         </div>
       </div>
 
-      {/* Budget */}
-      {budget ? (
-        <BudgetDisplay onTopUp={openTopUp} />
-      ) : budgetError ? (
-        <FetchErrorCard message={budgetError} onRetry={() => void fetchBudget(true)} />
-      ) : (
-        <NoBudgetCard onSetup={() => router.push('/setup')} />
-      )}
-
-      {/* Recent transactions */}
-      <div className="px-5 mt-1 pb-6">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-bold text-white text-base">Recent</h2>
-          {transactions.length > 0 && (
-            <Link
-              href="/history"
-              className="text-[#f97316] text-sm font-semibold active:opacity-60 transition-opacity"
-            >
-              See all →
-            </Link>
-          )}
-        </div>
-
-        {txError && (
-          <div
-            role="alert"
-            className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-[#ef4444]/30 bg-[#3a1515] px-4 py-3 text-sm text-[#fecaca]"
-          >
-            <span>{txError}</span>
-            <button
-              type="button"
-              onClick={() => void fetchTransactions(true)}
-              className="shrink-0 font-bold text-white underline"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
-        {transactions.length === 0 ? (
-          txError ? null : (
-            <EmptyState onAdd={budget ? openAdd : () => router.push('/setup')} hasBudget={Boolean(budget)} />
-          )
+      {/* Main Content */}
+      {!budget ? (
+        budgetError ? (
+          <FetchErrorCard message={budgetError} onRetry={() => void fetchBudget(true)} />
         ) : (
-          <div className="flex flex-col gap-2">
-            {recentGroups.map((group) => (
-              <div key={group.date}>
-                <p className="text-[11px] font-bold text-[#9ca3af] uppercase tracking-wider mb-2">
-                  {group.label}
-                  <span className="ml-2 font-semibold normal-case text-[#6b7280]">
-                    · {formatCurrency(group.total, budget?.currency ?? 'INR')}
-                  </span>
-                </p>
-                {group.transactions.map((t) => (
-                  <div key={t.id} className="mb-2">
-                    <TransactionItem
-                      transaction={t}
-                      currency={budget?.currency ?? 'INR'}
-                      onDelete={handleDelete}
-                    />
+          <NoBudgetCard onSetup={() => router.push('/setup')} />
+        )
+      ) : homeLayout === 'calculator' ? (
+        <CalculatorHome
+          onOpenTopUp={openTopUp}
+          onOpenLifecycle={openLifecycle}
+          onEditTransaction={setEditingTx}
+          onDeleteTransaction={handleDelete}
+        />
+      ) : (
+        <>
+          <BudgetDisplay onTopUp={openTopUp} onManageCycle={openLifecycle} />
+          <div className="px-5 mt-1 pb-6">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-bold text-white text-base">Recent</h2>
+              {transactions.length > 0 && (
+                <Link
+                  href="/history"
+                  className="text-[#f97316] text-sm font-semibold active:opacity-60 transition-opacity"
+                >
+                  See all →
+                </Link>
+              )}
+            </div>
+
+            {txError && (
+              <div
+                role="alert"
+                className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-[#ef4444]/30 bg-[#3a1515] px-4 py-3 text-sm text-[#fecaca]"
+              >
+                <span>{txError}</span>
+                <button
+                  type="button"
+                  onClick={() => void fetchTransactions(true)}
+                  className="shrink-0 font-bold text-white underline"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {transactions.length === 0 ? (
+              txError ? null : (
+                <EmptyState onAdd={openAdd} hasBudget />
+              )
+            ) : (
+              <div className="flex flex-col gap-2">
+                {recentGroups.map((group) => (
+                  <div key={group.date}>
+                    <p className="text-[11px] font-bold text-[#9ca3af] uppercase tracking-wider mb-2">
+                      {group.label}
+                      <span className="ml-2 font-semibold normal-case text-[#6b7280]">
+                        · {formatCurrency(group.total, budget.currency)}
+                      </span>
+                    </p>
+                    {group.transactions.map((t) => (
+                      <div key={t.id} className="mb-2">
+                        <TransactionItem
+                          transaction={t}
+                          currency={budget.currency}
+                          onDelete={handleDelete}
+                          onEdit={setEditingTx}
+                        />
+                      </div>
+                    ))}
                   </div>
                 ))}
               </div>
-            ))}
+            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
 
-      {/* Undo toast */}
       <AnimatePresence>
         {pendingDelete && (
-          <UndoToast
-            message="Expense deleted"
-            onUndo={handleUndo}
-            onDismiss={dismissUndo}
-          />
+          <UndoToast message="Transaction deleted" onUndo={handleUndo} onDismiss={dismissUndo} />
         )}
       </AnimatePresence>
 
@@ -269,16 +304,14 @@ function HomeContent() {
           style={{ bottom: 'calc(80px + env(safe-area-inset-bottom, 0px))' }}
         >
           <span>{deleteError}</span>
-          <button type="button" onClick={clearDeleteError} className="font-bold text-white shrink-0">Dismiss</button>
+          <button type="button" onClick={clearDeleteError} className="font-bold text-white shrink-0">
+            Dismiss
+          </button>
         </div>
       )}
 
-      {/* 1-Tap Instant Add Expense FAB */}
-      {budget && (
-        <div
-          className="fixed right-5 z-30"
-          style={{ bottom: `calc(${navBottomPx} + 20px)` }}
-        >
+      {budget && homeLayout === 'dashboard' && (
+        <div className="fixed right-5 z-30" style={{ bottom: `calc(${navBottomPx} + 20px)` }}>
           <button
             type="button"
             onClick={openAdd}
@@ -292,6 +325,12 @@ function HomeContent() {
 
       <AddExpenseSheet isOpen={showAdd} onClose={closeAdd} />
       <AddToBudgetSheet isOpen={showTopUp} onClose={closeTopUp} />
+      <BudgetLifecycleSheet isOpen={showLifecycle} onClose={closeLifecycle} />
+      <EditTransactionSheet
+        transaction={editingTx}
+        onClose={() => setEditingTx(null)}
+        onDeleted={handleDelete}
+      />
       <Navigation />
       <InstallPrompt />
     </div>
@@ -300,11 +339,13 @@ function HomeContent() {
 
 export default function HomePage() {
   return (
-    <Suspense fallback={
-      <div className="page-root flex items-center justify-center">
-        <div className="w-10 h-10 rounded-full border-2 border-[#f97316] border-t-transparent animate-spin-slow" />
-      </div>
-    }>
+    <Suspense
+      fallback={
+        <div className="page-root flex items-center justify-center">
+          <div className="w-10 h-10 rounded-full border-2 border-[#f97316] border-t-transparent animate-spin-slow" />
+        </div>
+      }
+    >
       <HomeContent />
     </Suspense>
   );
@@ -334,8 +375,10 @@ function NoBudgetCard({ onSetup }: { onSetup: () => void }) {
   return (
     <div className="mx-5 mt-6 p-6 rounded-3xl bg-gradient-to-br from-[#f97316]/10 to-[#ea580c]/5 border border-[#f97316]/20 animate-fade-slide-up">
       <p className="text-5xl mb-3">🎯</p>
-      <h2 className="text-xl font-bold text-white mb-1">No budget yet</h2>
-      <p className="text-[#9ca3af] text-sm mb-5">Set your spending limit to start tracking.</p>
+      <h2 className="text-xl font-bold text-white mb-1">Set your first budget</h2>
+      <p className="text-[#9ca3af] text-sm mb-5">
+        Pick an amount and period to activate your daily calculator &amp; pace engine.
+      </p>
       <button
         type="button"
         onClick={onSetup}

@@ -67,9 +67,9 @@ export default function PrivacyPolicy() {
           </section>
 
           <section>
-            <h2 className="text-base font-bold text-white mb-2">5. Cookies, Local Storage &amp; Device Cache</h2>
+            <h2 className="text-base font-bold text-white mb-2">5. Cookies, Local Storage &amp; Android Offline Vault</h2>
             <p className="text-sm text-[#9ca3af] leading-relaxed">
-              We use local storage strictly for essential UI preferences (such as theme and onboarding state) and an account-isolated IndexedDB cache on your device for fast loading and minimal server requests. All account-scoped cached data and local UI keys are automatically cleared when you sign out, reset your data, or delete your account. We do not use tracking cookies.
+              We use local storage strictly for essential UI preferences (such as theme and onboarding state) and an account-isolated IndexedDB cache or on-device Android SQLite database for offline-first operation. Biometric app lock checks run purely on-device via Android BiometricPrompt—biometric templates never leave your phone. All cloud-cached data and local UI keys are automatically cleared when you sign out, reset your data, or delete your account. We do not use tracking cookies.
             </p>
           </section>
 
