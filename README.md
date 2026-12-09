@@ -37,6 +37,7 @@ Copy `.env.example` to `.env.local` and provide:
 - `NEXT_PUBLIC_SUPABASE_URL` — the intended Supabase project URL.
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — the Supabase publishable/anon key. Never use a service-role key in the browser.
 - `NEXT_PUBLIC_APP_URL` — the canonical app URL used for auth redirects.
+- `SUPABASE_SERVICE_ROLE_KEY` — server-only; used by the account-deletion route. Never expose it to the browser.
 
 Run the release checks:
 
