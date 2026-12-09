@@ -2,6 +2,8 @@
 
 FireFleet is a personal finance Progressive Web App built with Next.js 16, React 19, Zustand, and Supabase.
 
+**Live Production:** https://fire-f-leet.vercel.app
+
 ## Local development
 
 Use Node.js 24.x (the Vercel project runtime) and npm:
@@ -45,3 +47,8 @@ Migration files are not evidence that a database change was applied. Record the 
 Vercel is configured to run `npm install` and `next build`. Configure the three environment variables above in the Vercel Production environment, verify the build, and smoke-test the deployed URL before release. Production deployment is performed through the repository's established Vercel integration.
 
 GitHub Actions runs lint, type checking, tests, and the production build on pushes and pull requests. Protect `main` and require this workflow before merging.
+
+## Security & License
+
+- Security disclosure guidelines: [SECURITY.md](./SECURITY.md)
+- License: [MIT](./LICENSE)
