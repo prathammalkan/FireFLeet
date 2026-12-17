@@ -43,11 +43,15 @@ npm ci
 npm run dev
 ```
 
-Copy `.env.example` to `.env.local` and provide:
+No account or Supabase project is required to try the app. Start it and choose **Guest Mode** to keep your budget on this device.
+
+To enable optional cloud sync, copy `.env.example` to `.env.local` before starting the dev server and fill in:
 
 - `NEXT_PUBLIC_SUPABASE_URL` — the intended Supabase project URL.
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — the Supabase publishable/anon key. Never use a service-role key in the browser.
-- `NEXT_PUBLIC_APP_URL` — the canonical app URL used for auth redirects.
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — the browser-safe Supabase publishable/anon key. Never use a service-role key here.
+- `NEXT_PUBLIC_APP_URL` — your app's auth redirect origin; the template uses `http://localhost:3000` for local development.
+
+Restart the dev server after changing the file. Keep `.env.local` out of Git.
 
 Run the web verification checks:
 
